@@ -2,14 +2,20 @@ import JSZip from "jszip";
 import type { ControllerConfig } from "@airalert/shared";
 import { deviceMqttConfig } from "../../common/config.ts";
 
-/** Encode a one-level INI (sections of scalar key/values) — matches the
- * controller's `[mqtt]` config format. */
-function encodeIni(sections: Record<string, Record<string, string | number | boolean>>): string {
+/** Serialize a TOML scalar value. */
+function tomlValue(value: string | number | boolean): string {
+    if (typeof value === "boolean") return value ? "true" : "false";
+    if (typeof value === "number") return String(value);
+    return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/** Encode one-level sections (tables of scalar key/values) as TOML. */
+function encodeToml(sections: Record<string, Record<string, string | number | boolean>>): string {
     let out = "";
     for (const [section, values] of Object.entries(sections)) {
         out += `[${section}]\n`;
         for (const [key, value] of Object.entries(values)) {
-            out += `${key}=${String(value)}\n`;
+            out += `${key} = ${tomlValue(value)}\n`;
         }
         out += "\n";
     }
@@ -17,12 +23,12 @@ function encodeIni(sections: Record<string, Record<string, string | number | boo
 }
 
 /**
- * Build the `config.ini` a controller uses to reach the broker. In the simple
+ * Build the `config.toml` a controller uses to reach the broker. In the simple
  * (username/password) path no certificates are needed; the cert paths are still
  * written with conventional defaults so the file matches the controller's
- * expected `[mqtt]` section.
+ * expected `[mqtt]` table (the shared ControllerConfig shape).
  */
-export function buildDeviceConfigIni(
+export function buildDeviceConfigToml(
     controllerId: string,
     username: string,
     password: string,
@@ -40,16 +46,16 @@ export function buildDeviceConfigIni(
             id: controllerId,
         },
     };
-    return encodeIni(config as unknown as Record<string, Record<string, string | number | boolean>>);
+    return encodeToml(config as unknown as Record<string, Record<string, string | number | boolean>>);
 }
 
-/** Package the device config into a ZIP archive (returned as bytes). */
+/** Package the per-session device config into a downloadable ZIP archive. */
 export async function buildConfigArchive(
     controllerId: string,
     username: string,
     password: string,
 ): Promise<Uint8Array> {
     const zip = new JSZip();
-    zip.file("config.ini", buildDeviceConfigIni(controllerId, username, password));
+    zip.file("config.toml", buildDeviceConfigToml(controllerId, username, password));
     return await zip.generateAsync({ type: "uint8array" });
 }

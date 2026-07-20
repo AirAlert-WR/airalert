@@ -1,3 +1,32 @@
-[build-system]
-requires = ["setuptools>=61.0"]
-build-backend = "setuptools.build_meta"
+[project]
+name = "airalert-iot-controller"
+version = "0.1.0"
+description = "IoT-controller software for the AirAlert project"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "AirAlert" }]
+requires-python = ">=3.11"
+
+dependencies = [
+    # Pinned <2: the MQTT layer uses the paho v1 callback API.
+    "paho-mqtt>=1.6,<2",
+    "distro>=1.9",
+    "py-cpuinfo>=9.0",
+    # For the generated shared models (src/generated).
+    "pydantic>=2.0",
+    # TOML config writing (reading uses the stdlib tomllib).
+    "tomli-w>=1.0",
+]
+
+[project.optional-dependencies]
+# Installed only on the Raspberry Pi (real sensor hardware).
+rpi = [
+    "sds011lib",
+    "adafruit-circuitpython-scd4x",
+    "adafruit-circuitpython-ads1x15",
+    "adafruit-blinka",
+]
+
+[tool.uv]
+# Run as an application (src-layout script), not an installable package.
+package = false

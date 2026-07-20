@@ -33,9 +33,10 @@ curl -s -X POST http://localhost:8000/controllers \
   -d '{"name":"Living room","interval":10}'
 # -> { "message": "...", "id": "controller-<ts>" }
 
-# 2. Download its config archive (URL is the row's config_url / MinIO link)
-#    and run the Python controller with it (dummy mode works off-Pi):
-#      cd controller && pip install -r <deps> && python main.py
+# 2. Download its config archive (URL is the row's config_url / MinIO link);
+#    it contains config.toml. Run the Python controller with it (dummy mode
+#    works off-Pi):
+#      cd controller && uv sync && uv run python main.py
 #    The controller publishes on <id>/sensor; ingest stores it and re-triggers.
 
 # 3. Read measurements back

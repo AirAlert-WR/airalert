@@ -8,7 +8,7 @@ The **single source of truth** for domain types shared between the cloud
 | File | Contents |
 |------|----------|
 | `src/data.ts` | Air-quality measurement types (`DataAirQuality`, stored/entry variants) |
-| `src/controller.ts` | Cloud-side controller settings + the device-local INI config (`ControllerConfig`) |
+| `src/controller.ts` | Cloud-side controller settings + the device-local TOML config (`ControllerConfig`) |
 | `src/mqtt.ts` | Provider-neutral MQTT contract: topics, the `sensor` measurement payload, the `task` command envelope, desired-state |
 | `src/errors.ts` | Provider-neutral application errors (status-code carrying) |
 | `src/validate.ts` | Zod parse helpers |

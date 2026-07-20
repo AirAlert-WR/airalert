@@ -4,9 +4,11 @@ import json
 import ssl
 
 import paho.mqtt.client as mqtt
+from pydantic import ValidationError
 
 from src.mqttTasks.base import AbstractMQTTTask
 from src.utils.configuration import AbstractConfigurable
+from src.generated.models import TaskCommand
 
 
 class MQTTManager(AbstractConfigurable):
@@ -57,7 +59,7 @@ class MQTTManager(AbstractConfigurable):
         )
 
         # Setting tls connection
-        if config[keys.USE_TLS]==str(True):    # Optionally deactivate tls if not necessary
+        if self._config[keys.USE_TLS]:    # Optionally deactivate tls if not necessary
             self._client.tls_set(
                 ca_certs    = self._config[keys.CERT_ROOTCA],
                 certfile    = self._config[keys.CERT_DEVCERT],
@@ -139,15 +141,20 @@ class MQTTManager(AbstractConfigurable):
                 # Convert json to dictionary
                 data_dict: dict = json.loads(payload_raw)
 
-                # Getting task name and data
-                task_name = data_dict["name"]
-                task_data = data_dict.get("data",{})
+                # Validate against the shared TaskCommand contract (kept in sync
+                # with the cloud via the generated models).
+                command = TaskCommand.model_validate(data_dict)
+                task_name = command.name
+                task_data = command.data or {}
 
                 # Execute task associated to topic
                 self._task_dictionary[task_name].process_mqtt_task(task_data)
             except json.JSONDecodeError:
                 # Log on exception
                 logging.error(f"ERROR (MQTTManager): Failed to decode json.")
+            except ValidationError as e:
+                # Log on invalid task command
+                logging.error(f"ERROR (MQTTManager): Invalid task command \n{e}")
             except Exception as e:
                 # Log on exception
                 logging.error(f"ERROR (MQTTManager): Message gathering problem \n{e}")
@@ -216,6 +223,26 @@ class MQTTManager(AbstractConfigurable):
     def section(cls) -> str:
         return "mqtt"
 
+    @staticmethod
+    def _as_bool(value: any, default: bool = False) -> bool:
+        # Accept native TOML booleans as well as legacy string values.
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            return value.strip().lower() in ("1", "true", "yes", "on")
+        return default
+
+    @staticmethod
+    def _as_int(value: any, default: int) -> int:
+        # Accept native TOML integers as well as numeric strings.
+        if isinstance(value, bool):
+            return default
+        if isinstance(value, int):
+            return value
+        if isinstance(value, str) and value.isdigit():
+            return int(value)
+        return default
+
     @classmethod
     def mod_config(cls, loaded_config: dict[str,any]) -> dict[str,any]:
 
@@ -226,8 +253,8 @@ class MQTTManager(AbstractConfigurable):
             keys.CERT_ROOTCA    : loaded_config.get(keys.CERT_ROOTCA,   "certs/rootCA.pem"),
             keys.CERT_DEVCERT   : loaded_config.get(keys.CERT_DEVCERT,  "certs/certificate.pem.crt"),
             keys.CERT_PRIVKEY   : loaded_config.get(keys.CERT_PRIVKEY,  "certs/private.pem.key"),
-            keys.USE_TLS        : bool(v) if (v := loaded_config.get(keys.USE_TLS, "false").lower()) in ("1", "true", "yes", "on") else False,
+            keys.USE_TLS        : cls._as_bool(loaded_config.get(keys.USE_TLS, False)),
             keys.SERVER_HOST    : loaded_config.get(keys.SERVER_HOST,   "127.0.0.1"),
-            keys.SERVER_PORT    : int(p) if (p := loaded_config.get(keys.SERVER_PORT, "3181")).isdigit() else 3181,
-            keys.CLIENT_ID: loaded_config.get(keys.CLIENT_ID, ""),
+            keys.SERVER_PORT    : cls._as_int(loaded_config.get(keys.SERVER_PORT, 3181), 3181),
+            keys.CLIENT_ID      : loaded_config.get(keys.CLIENT_ID, ""),
         }
