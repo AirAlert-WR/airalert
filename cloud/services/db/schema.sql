@@ -10,10 +10,18 @@ CREATE TABLE IF NOT EXISTS controllers (
     name            TEXT        NOT NULL,
     interval        INTEGER     NOT NULL CHECK (interval >= 10),
     config_url      TEXT        NOT NULL DEFAULT '',
-    -- Per-device MQTT credentials (broker authenticates against these).
-    mqtt_username   TEXT        NOT NULL,
-    mqtt_password_salt TEXT     NOT NULL,
-    mqtt_password_hash TEXT     NOT NULL, -- sha256(salt || password), hex
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- MQTT credentials the broker (EMQX) authenticates against. Holds both device
+-- credentials (kind='controller', username = controller id) and the internal
+-- service account (kind='service'). Password stored as sha256(salt || password)
+-- so EMQX can be configured with `salt_position = prefix`.
+CREATE TABLE IF NOT EXISTS mqtt_credentials (
+    username        TEXT PRIMARY KEY,
+    salt            TEXT        NOT NULL,
+    password_hash   TEXT        NOT NULL,
+    kind            TEXT        NOT NULL DEFAULT 'controller',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

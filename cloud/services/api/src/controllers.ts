@@ -43,12 +43,16 @@ export async function addController(settings: MutableControllerCloudSettings): P
     const configURL = await putConfigArchive(`devices/${id}.zip`, archive);
 
     try {
-        await sql`
-            INSERT INTO controllers
-                (id, name, interval, config_url, mqtt_username, mqtt_password_salt, mqtt_password_hash)
-            VALUES
-                (${id}, ${settings.name}, ${settings.interval}, ${configURL}, ${id}, ${salt}, ${hash})
-        `;
+        await sql.begin(async (tx) => {
+            await tx`
+                INSERT INTO controllers (id, name, interval, config_url)
+                VALUES (${id}, ${settings.name}, ${settings.interval}, ${configURL})
+            `;
+            await tx`
+                INSERT INTO mqtt_credentials (username, salt, password_hash, kind)
+                VALUES (${id}, ${salt}, ${hash}, 'controller')
+            `;
+        });
     } catch (e) {
         // Roll back the uploaded archive if the insert failed.
         await deleteObject(`devices/${id}.zip`).catch(() => {});
@@ -81,5 +85,8 @@ export async function delController(controllerID: string): Promise<void> {
     const key = keyFromUrl(existing.configURL);
     if (key) await deleteObject(key).catch(() => {});
 
-    await sql`DELETE FROM controllers WHERE id = ${controllerID}`;
+    await sql.begin(async (tx) => {
+        await tx`DELETE FROM controllers WHERE id = ${controllerID}`;
+        await tx`DELETE FROM mqtt_credentials WHERE username = ${controllerID}`;
+    });
 }

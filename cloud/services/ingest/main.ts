@@ -8,6 +8,7 @@ import {
 
 import { ensureSchema, sql } from "../common/db.ts";
 import { connectMqtt } from "../common/mqtt.ts";
+import { ensureServiceAccount } from "../common/service_account.ts";
 
 /**
  * MQTT ingest worker.
@@ -48,6 +49,7 @@ async function intervalFor(controllerId: string): Promise<number> {
 
 async function main() {
     await ensureSchema();
+    await ensureServiceAccount();
     const client = await connectMqtt("airalert-ingest");
     console.log(`AirAlert ingest connected; subscribing to '${SENSOR_TOPIC_FILTER}'`);
     await client.subscribeAsync(SENSOR_TOPIC_FILTER);

@@ -1,0 +1,45 @@
+import * as pulumi from "@pulumi/pulumi";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const c = new pulumi.Config();
+
+/** Absolute path helpers (repo root and deploy assets). */
+const here = dirname(fileURLToPath(import.meta.url)); // cloud/infra
+export const repoRoot = resolve(here, "../..");
+export const deployDir = resolve(repoRoot, "cloud/deploy");
+
+/** Stack configuration with dev-friendly defaults (override via `pulumi config set`). */
+export const cfg = {
+    // PostgreSQL
+    pgUser: c.get("pgUser") ?? "airalert",
+    pgPassword: c.get("pgPassword") ?? "airalert",
+    pgDb: c.get("pgDb") ?? "airalert",
+
+    // MinIO / S3
+    minioUser: c.get("minioUser") ?? "airalert",
+    minioPassword: c.get("minioPassword") ?? "airalert123",
+    bucket: c.get("bucket") ?? "airalertcconfigbucket",
+
+    // MQTT service account (broker credentials for the ingest worker)
+    mqttServiceUser: c.get("mqttServiceUser") ?? "airalert-service",
+    mqttServicePassword: c.get("mqttServicePassword") ?? "airalert-service-secret",
+
+    // OIDC
+    authEnabled: c.getBoolean("authEnabled") ?? false,
+
+    // Host-published ports
+    apiPort: c.getNumber("apiPort") ?? 8000,
+    mqttPort: c.getNumber("mqttPort") ?? 1883,
+    minioPort: c.getNumber("minioPort") ?? 9000,
+    minioConsolePort: c.getNumber("minioConsolePort") ?? 9001,
+    keycloakPort: c.getNumber("keycloakPort") ?? 8080,
+    emqxDashboardPort: c.getNumber("emqxDashboardPort") ?? 18083,
+
+    // How a controller (outside Docker) reaches the broker; written into device configs.
+    deviceMqttHost: c.get("deviceMqttHost") ?? "localhost",
+    deviceMqttUseTls: c.getBoolean("deviceMqttUseTls") ?? false,
+
+    // Public base URL used to build device config download links.
+    s3PublicEndpoint: c.get("s3PublicEndpoint") ?? "http://localhost:9000",
+};

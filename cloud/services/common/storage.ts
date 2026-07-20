@@ -1,4 +1,11 @@
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+    CreateBucketCommand,
+    DeleteObjectCommand,
+    HeadBucketCommand,
+    PutBucketPolicyCommand,
+    PutObjectCommand,
+    S3Client,
+} from "@aws-sdk/client-s3";
 import { storageConfig } from "./config.ts";
 
 /**
@@ -15,6 +22,35 @@ const s3 = new S3Client({
         secretAccessKey: storageConfig.secretAccessKey,
     },
 });
+
+/**
+ * Ensure the config bucket exists and allows public read of its objects
+ * (device config archives are fetched anonymously by controllers). Idempotent —
+ * called on API start. Mirrors the former public-read S3 bucket policy.
+ */
+export async function ensureBucket(): Promise<void> {
+    try {
+        await s3.send(new HeadBucketCommand({ Bucket: storageConfig.bucket }));
+    } catch {
+        await s3.send(new CreateBucketCommand({ Bucket: storageConfig.bucket }));
+    }
+    const policy = {
+        Version: "2012-10-17",
+        Statement: [{
+            Sid: "AllowPublicReadForObjects",
+            Effect: "Allow",
+            Principal: "*",
+            Action: "s3:GetObject",
+            Resource: `arn:aws:s3:::${storageConfig.bucket}/*`,
+        }],
+    };
+    await s3.send(
+        new PutBucketPolicyCommand({
+            Bucket: storageConfig.bucket,
+            Policy: JSON.stringify(policy),
+        }),
+    );
+}
 
 /** Upload a device config archive and return its publicly reachable URL. */
 export async function putConfigArchive(key: string, body: Uint8Array): Promise<string> {

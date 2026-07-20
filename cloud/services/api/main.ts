@@ -9,6 +9,7 @@ import {
 
 import { serverConfig } from "../common/config.ts";
 import { ensureSchema } from "../common/db.ts";
+import { ensureBucket } from "../common/storage.ts";
 import { requireAuth } from "./src/auth.ts";
 import {
     addController,
@@ -78,5 +79,6 @@ app.route("/data", data);
 
 // ---- Boot ----------------------------------------------------------------
 await ensureSchema();
+await ensureBucket();
 console.log(`AirAlert API listening on :${serverConfig.port}`);
 Deno.serve({ port: serverConfig.port }, app.fetch);
