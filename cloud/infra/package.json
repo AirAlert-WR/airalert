@@ -1,0 +1,14 @@
+{
+  "name": "airalert-infra",
+  "private": true,
+  "type": "module",
+  "description": "AirAlert Pulumi program (runs on Bun).",
+  "dependencies": {
+    "@pulumi/docker": "^4.5.0",
+    "@pulumi/pulumi": "^3.140.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,11 @@
+name: airalert-infra
+runtime: bun
+description: >-
+  AirAlert provider-neutral infrastructure. Deploys the whole stack (PostgreSQL,
+  MinIO, EMQX, Keycloak, and the api/ingest Deno services) as Docker containers,
+  so it runs against any Docker host — local, a VPS, or a cloud VM. No AWS
+  account required.
+config:
+  airalert-infra:authEnabled:
+    description: Enforce OIDC bearer auth on the API.
+    default: false

@@ -64,9 +64,12 @@ builds without running the generator.
 | Phase | Scope | State |
 |-------|-------|-------|
 | 1 | Monorepo skeleton, `shared/` types + type-sync, `controller/` carried over | ✅ done |
-| 2 | Deno services: REST API + MQTT ingest worker (Postgres/MinIO/EMQX) | ⏳ next |
-| 3 | Pulumi IaC: provider-neutral stack (EMQX, Postgres, MinIO, Keycloak, services) | ⏳ |
-| 4 | Frontend off Amplify, wired to new API/auth; full end-to-end `pulumi up` | ⏳ |
+| 2 | Deno services: REST API + MQTT ingest worker (Postgres/MinIO/EMQX) | ✅ done |
+| 3 | Pulumi IaC + docker-compose: provider-neutral stack (EMQX, Postgres, MinIO, Keycloak, services) | ✅ done |
+| 4 | Frontend off Amplify, wired to new API/auth; full end-to-end verification | ⏳ next |
+
+Bring the whole stack up locally with `cd cloud/deploy && docker compose up --build`,
+or deploy it with Pulumi from `cloud/infra` (`bun install && pulumi up`).
 
 ## Target architecture (provider-neutral)
 

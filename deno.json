@@ -4,12 +4,24 @@
     "./shared"
   ],
   "imports": {
+    "@airalert/shared": "./shared/src/mod.ts",
+    "@airalert/shared/": "./shared/src/",
     "zod": "npm:zod@^3.23.8",
-    "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1"
+    "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1",
+    "hono": "npm:hono@^4.6.0",
+    "hono/": "npm:/hono@^4.6.0/",
+    "jose": "npm:jose@^5.9.0",
+    "postgres": "npm:postgres@^3.4.4",
+    "mqtt": "npm:mqtt@^5.10.0",
+    "jszip": "npm:jszip@^3.10.1",
+    "@aws-sdk/client-s3": "npm:@aws-sdk/client-s3@^3.658.0"
   },
   "tasks": {
     "gen:types": "deno run -A shared/scripts/generate.ts",
-    "check": "deno check shared/src/mod.ts"
+    "check": "deno check shared/src/mod.ts cloud/services/api/main.ts cloud/services/ingest/main.ts",
+    "test": "deno test -A cloud/services",
+    "api": "deno run -A --watch cloud/services/api/main.ts",
+    "ingest": "deno run -A --watch cloud/services/ingest/main.ts"
   },
   "fmt": {
     "useTabs": false,
