@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Runtimes / caches
+.deno/
+.bun/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Pulumi (self-managed state lives outside the repo)
+.pulumi/
+Pulumi.*.yaml.bak
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+
+# Logs & OS cruft
+*.log
+.DS_Store
