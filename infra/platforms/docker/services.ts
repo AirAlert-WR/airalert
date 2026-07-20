@@ -2,49 +2,59 @@ import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
 import { resolve } from "node:path";
 import { cfg, repoRoot } from "../../config.ts";
-import type { ComputeResult, EnvMap, ServiceWiring } from "../../interfaces.ts";
+import type { EnvMap } from "../../interfaces.ts";
+
+export interface ServicesArgs {
+    network: docker.Network;
+    apiEnv: EnvMap;
+    ingestEnv: EnvMap;
+}
 
 /** Convert an EnvMap into docker's `KEY=VALUE` env string list. */
 function toEnvList(env: EnvMap): pulumi.Input<string>[] {
     return Object.entries(env).map(([k, v]) => pulumi.interpolate`${k}=${v}`);
 }
 
-function buildImage(name: string, dockerfile: string): docker.Image {
-    return new docker.Image(`${name}-image`, {
-        imageName: `airalert/${name}:latest`,
-        skipPush: true,
-        build: {
-            context: repoRoot,
-            dockerfile: resolve(repoRoot, dockerfile),
-            platform: "linux/amd64",
-        },
-    });
-}
+/** The api + ingest Deno services (image build + container) for the docker platform. */
+export class ServicesComponent extends pulumi.ComponentResource {
+    public readonly apiUrl: string;
 
-/** Run the api + ingest Deno services as containers. */
-export function createServices(network: docker.Network, wiring: ServiceWiring): ComputeResult {
-    const apiImage = buildImage("api", "cloud/services/api/Dockerfile");
-    const ingestImage = buildImage("ingest", "cloud/services/ingest/Dockerfile");
+    constructor(name: string, args: ServicesArgs, opts?: pulumi.ComponentResourceOptions) {
+        super("airalert:docker:Services", name, {}, opts);
 
-    const api = new docker.Container("api", {
-        name: "airalert-api",
-        image: apiImage.imageName,
-        restart: "unless-stopped",
-        envs: toEnvList(wiring.apiEnv),
-        networksAdvanced: [{ name: network.name, aliases: ["api"] }],
-        ports: [{ internal: 8000, external: cfg.apiPort }],
-    }, { dependsOn: wiring.dependsOn });
+        const build = (svc: string, dockerfile: string) =>
+            new docker.Image(`${svc}-image`, {
+                imageName: `airalert/${svc}:latest`,
+                skipPush: true,
+                build: {
+                    context: repoRoot,
+                    dockerfile: resolve(repoRoot, dockerfile),
+                    platform: "linux/amd64",
+                },
+            }, { parent: this });
 
-    const ingest = new docker.Container("ingest", {
-        name: "airalert-ingest",
-        image: ingestImage.imageName,
-        restart: "unless-stopped",
-        envs: toEnvList(wiring.ingestEnv),
-        networksAdvanced: [{ name: network.name, aliases: ["ingest"] }],
-    }, { dependsOn: wiring.dependsOn });
+        const apiImage = build("api", "cloud/services/api/Dockerfile");
+        const ingestImage = build("ingest", "cloud/services/ingest/Dockerfile");
 
-    return {
-        apiUrl: `http://localhost:${cfg.apiPort}`,
-        resources: [api, ingest],
-    };
+        new docker.Container("api", {
+            name: "airalert-api",
+            image: apiImage.imageName,
+            restart: "unless-stopped",
+            envs: toEnvList(args.apiEnv),
+            networksAdvanced: [{ name: args.network.name, aliases: ["api"] }],
+            ports: [{ internal: 8000, external: cfg.apiPort }],
+        }, { parent: this });
+
+        new docker.Container("ingest", {
+            name: "airalert-ingest",
+            image: ingestImage.imageName,
+            restart: "unless-stopped",
+            envs: toEnvList(args.ingestEnv),
+            networksAdvanced: [{ name: args.network.name, aliases: ["ingest"] }],
+        }, { parent: this });
+
+        this.apiUrl = `http://localhost:${cfg.apiPort}`;
+
+        this.registerOutputs({ apiUrl: this.apiUrl });
+    }
 }

@@ -8,36 +8,47 @@ import type {
     Platform,
     ServiceWiring,
 } from "../../interfaces.ts";
-import { createPostgres } from "./postgres.ts";
-import { createMinio } from "./minio.ts";
-import { createEmqx } from "./emqx.ts";
-import { createFusionAuth } from "./fusionauth.ts";
-import { createServices } from "./services.ts";
+import { PostgresComponent } from "./postgres.ts";
+import { MinioComponent } from "./minio.ts";
+import { EmqxComponent } from "./emqx.ts";
+import { FusionAuthComponent } from "./fusionauth.ts";
+import { ServicesComponent } from "./services.ts";
 
 /**
- * Self-hosted target: everything runs as Docker containers on one network —
- * PostgreSQL, MinIO, EMQX and FusionAuth, plus the api/ingest services.
+ * Self-hosted target: every component is a Pulumi ComponentResource running as
+ * Docker containers on one network — PostgreSQL, MinIO, EMQX and FusionAuth,
+ * plus the api/ingest services. Dependents wait on the component (and thus all
+ * its children) via `resources`.
  */
 export class DockerPlatform implements Platform {
     private readonly network = new docker.Network("airalert-net", { name: "airalert" });
 
     datastore(): ComponentResult {
-        return createPostgres(this.network);
+        const pg = new PostgresComponent("postgres", { network: this.network });
+        return { env: pg.env, resources: [pg] };
     }
 
     objectStore(): ComponentResult {
-        return createMinio(this.network);
+        const minio = new MinioComponent("minio", { network: this.network });
+        return { env: minio.env, resources: [minio] };
     }
 
     broker(dependsOn: pulumi.Resource[]): BrokerResult {
-        return createEmqx(this.network, dependsOn);
+        const emqx = new EmqxComponent("emqx", { network: this.network }, { dependsOn });
+        return { env: emqx.env, resources: [emqx], device: emqx.device };
     }
 
     auth(dependsOn: pulumi.Resource[]): AuthResult {
-        return createFusionAuth(this.network, dependsOn);
+        const fa = new FusionAuthComponent("fusionauth", { network: this.network }, { dependsOn });
+        return { env: fa.env, resources: [fa], issuer: fa.issuer };
     }
 
     compute(wiring: ServiceWiring): ComputeResult {
-        return createServices(this.network, wiring);
+        const services = new ServicesComponent("services", {
+            network: this.network,
+            apiEnv: wiring.apiEnv,
+            ingestEnv: wiring.ingestEnv,
+        }, { dependsOn: wiring.dependsOn });
+        return { apiUrl: services.apiUrl, resources: [services] };
     }
 }
