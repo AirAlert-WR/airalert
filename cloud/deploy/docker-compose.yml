@@ -4,8 +4,9 @@
 # directory:  docker compose up --build
 #
 # Auth is disabled by default (AUTH_ENABLED=false) so the data pipeline can be
-# verified immediately; Keycloak still runs. Flip AUTH_ENABLED=true on the api
-# service (and set OIDC_ISSUER reachable) once you want to enforce it.
+# verified immediately; FusionAuth still runs. Flip AUTH_ENABLED=true on the api
+# service (and set the FusionAuth tenant issuer, see fusionauth/kickstart.json)
+# once you want to enforce it.
 
 name: airalert
 
@@ -20,6 +21,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./postgres/init-fusionauth.sql:/docker-entrypoint-initdb.d/00-fusionauth-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U airalert"]
       interval: 5s
@@ -55,18 +57,26 @@ services:
       - ./emqx/emqx.conf:/opt/emqx/etc/emqx.conf:ro
       - emqxdata:/opt/emqx/data
 
-  keycloak:
-    image: quay.io/keycloak/keycloak:26.0
-    command: ["start-dev", "--import-realm"]
+  fusionauth:
+    image: fusionauth/fusionauth-app:1.53.1
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      KC_BOOTSTRAP_ADMIN_USERNAME: admin
-      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
-      KC_HTTP_ENABLED: "true"
-      KC_HOSTNAME_STRICT: "false"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/fusionauth
+      DATABASE_ROOT_USERNAME: airalert
+      DATABASE_ROOT_PASSWORD: airalert
+      DATABASE_USERNAME: airalert
+      DATABASE_PASSWORD: airalert
+      FUSIONAUTH_APP_MEMORY: 512M
+      FUSIONAUTH_APP_RUNTIME_MODE: development
+      FUSIONAUTH_APP_URL: http://fusionauth:9011
+      SEARCH_TYPE: database
+      FUSIONAUTH_APP_KICKSTART_FILE: /usr/local/fusionauth/kickstart/kickstart.json
     ports:
-      - "8080:8080"
+      - "9011:9011"
     volumes:
-      - ./keycloak/airalert-realm.json:/opt/keycloak/data/import/airalert-realm.json:ro
+      - ./fusionauth/kickstart.json:/usr/local/fusionauth/kickstart/kickstart.json:ro
 
   api:
     build:
@@ -89,7 +99,7 @@ services:
       DEVICE_MQTT_PORT: "1883"
       DEVICE_MQTT_USE_TLS: "false"
       AUTH_ENABLED: "false"
-      OIDC_ISSUER: http://keycloak:8080/realms/airalert
+      OIDC_ISSUER: http://fusionauth:9011
       PORT: "8000"
     ports:
       - "8000:8000"

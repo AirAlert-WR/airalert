@@ -1,7 +1,8 @@
 # Local stack (docker-compose)
 
 Quickest way to bring up the whole AirAlert cloud and verify the end-to-end
-pipeline. The Pulumi program in `../infra` mirrors this exact topology.
+pipeline. The Pulumi program at the repo root (`infra/`, docker platform)
+mirrors this exact topology.
 
 ```bash
 cd cloud/deploy
@@ -16,12 +17,12 @@ Services:
 | ingest | — | MQTT worker (`+/sensor` → Postgres → `<id>/task`) |
 | EMQX | mqtt://localhost:1883, dashboard http://localhost:18083 | broker (dashboard: admin/public) |
 | MinIO | http://localhost:9000, console http://localhost:9001 | S3 storage (airalert/airalert123) |
-| Keycloak | http://localhost:8080 | OIDC (admin/admin; realm `airalert`, user admin/admin) |
+| FusionAuth | http://localhost:9011 | OIDC (admin@airalert.local / admin; app "AirAlert Web Panel") |
 | PostgreSQL | localhost:5432 | airalert/airalert |
 
 Auth is **disabled by default** (`AUTH_ENABLED=false` on the api service) so you
 can exercise the pipeline immediately. Flip it to `true` once you want the API to
-require Keycloak tokens.
+require FusionAuth tokens (set the tenant issuer — see `fusionauth/kickstart.json`).
 
 ## End-to-end smoke test
 

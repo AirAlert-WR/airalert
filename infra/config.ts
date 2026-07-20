@@ -5,12 +5,18 @@ import { fileURLToPath } from "node:url";
 const c = new pulumi.Config();
 
 /** Absolute path helpers (repo root and deploy assets). */
-const here = dirname(fileURLToPath(import.meta.url)); // cloud/infra
-export const repoRoot = resolve(here, "../..");
+const here = dirname(fileURLToPath(import.meta.url)); // infra/
+export const repoRoot = resolve(here, "..");
 export const deployDir = resolve(repoRoot, "cloud/deploy");
+
+/** Which deployment target's native components to use. */
+export type PlatformName = "docker" | "aws" | "azure";
+export const platform = (c.get("platform") ?? "docker") as PlatformName;
 
 /** Stack configuration with dev-friendly defaults (override via `pulumi config set`). */
 export const cfg = {
+    platform,
+
     // PostgreSQL
     pgUser: c.get("pgUser") ?? "airalert",
     pgPassword: c.get("pgPassword") ?? "airalert",
@@ -33,7 +39,7 @@ export const cfg = {
     mqttPort: c.getNumber("mqttPort") ?? 1883,
     minioPort: c.getNumber("minioPort") ?? 9000,
     minioConsolePort: c.getNumber("minioConsolePort") ?? 9001,
-    keycloakPort: c.getNumber("keycloakPort") ?? 8080,
+    authPort: c.getNumber("authPort") ?? 9011,
     emqxDashboardPort: c.getNumber("emqxDashboardPort") ?? 18083,
 
     // How a controller (outside Docker) reaches the broker; written into device configs.

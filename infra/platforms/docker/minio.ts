@@ -1,8 +1,9 @@
 import * as docker from "@pulumi/docker";
-import { cfg } from "../config.ts";
+import { cfg } from "../../config.ts";
+import type { ComponentResult } from "../../interfaces.ts";
 
-/** MinIO container (S3-compatible object storage for device config archives). */
-export function createMinio(network: docker.Network) {
+/** MinIO container — the docker platform's S3-compatible object store. */
+export function createMinio(network: docker.Network): ComponentResult & { container: docker.Container } {
     const image = new docker.RemoteImage("minio-image", {
         name: "minio/minio:latest",
         keepLocally: true,
@@ -27,5 +28,16 @@ export function createMinio(network: docker.Network) {
         ],
     });
 
-    return { container, image };
+    return {
+        container,
+        resources: [container],
+        env: {
+            S3_ENDPOINT: "http://minio:9000",
+            S3_PUBLIC_ENDPOINT: cfg.s3PublicEndpoint,
+            S3_BUCKET: cfg.bucket,
+            S3_ACCESS_KEY_ID: cfg.minioUser,
+            S3_SECRET_ACCESS_KEY: cfg.minioPassword,
+            S3_FORCE_PATH_STYLE: "true",
+        },
+    };
 }
