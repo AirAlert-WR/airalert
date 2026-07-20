@@ -1,0 +1,24 @@
+{
+  "//": "AirAlert monorepo — Deno workspace root. The cloud/infra Pulumi program runs on Bun (Pulumi has no official Deno runtime); everything else runs on Deno.",
+  "workspace": [
+    "./shared"
+  ],
+  "imports": {
+    "zod": "npm:zod@^3.23.8",
+    "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1"
+  },
+  "tasks": {
+    "gen:types": "deno run -A shared/scripts/generate.ts",
+    "check": "deno check shared/src/mod.ts"
+  },
+  "fmt": {
+    "useTabs": false,
+    "indentWidth": 4,
+    "lineWidth": 100
+  },
+  "lint": {
+    "rules": {
+      "tags": ["recommended"]
+    }
+  }
+}

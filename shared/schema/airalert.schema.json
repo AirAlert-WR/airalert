@@ -1,0 +1,231 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AirAlertSharedModels",
+  "definitions": {
+    "DataAirQuality": {
+      "type": "object",
+      "properties": {
+        "pm2_5": {
+          "type": "number"
+        },
+        "pm10": {
+          "type": "number"
+        },
+        "co2": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "humidity": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "pm2_5",
+        "pm10",
+        "co2",
+        "temperature",
+        "humidity"
+      ],
+      "additionalProperties": false
+    },
+    "DataAirQualityStoredEntry": {
+      "type": "object",
+      "properties": {
+        "controllerID": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeStampISO": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "$ref": "#/definitions/DataAirQuality"
+        }
+      },
+      "required": [
+        "controllerID",
+        "timeStampISO",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "DataAirQualityForController": {
+      "type": "object",
+      "properties": {
+        "controllerID": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "$ref": "#/definitions/DataAirQuality"
+        }
+      },
+      "required": [
+        "controllerID",
+        "data"
+      ],
+      "additionalProperties": false
+    },
+    "DataAirQualityForTime": {
+      "type": "object",
+      "properties": {
+        "timeStampISO": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DataAirQualityForController"
+          }
+        }
+      },
+      "required": [
+        "timeStampISO",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "MutableControllerCloudSettings": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "interval": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 10
+        }
+      },
+      "required": [
+        "name",
+        "interval"
+      ],
+      "additionalProperties": false
+    },
+    "ControllerCloudSettings": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "configURL": {
+          "type": "string",
+          "minLength": 1
+        },
+        "settings": {
+          "$ref": "#/definitions/MutableControllerCloudSettings"
+        }
+      },
+      "required": [
+        "id",
+        "configURL",
+        "settings"
+      ],
+      "additionalProperties": false
+    },
+    "ControllerConfig": {
+      "type": "object",
+      "properties": {
+        "mqtt": {
+          "type": "object",
+          "properties": {
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            },
+            "path_RootCA": {
+              "type": "string"
+            },
+            "path_Certificate": {
+              "type": "string"
+            },
+            "path_PrivateKey": {
+              "type": "string"
+            },
+            "use_tls": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string",
+              "minLength": 1
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "username",
+            "password",
+            "path_RootCA",
+            "path_Certificate",
+            "path_PrivateKey",
+            "use_tls",
+            "host",
+            "port",
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "mqtt"
+      ],
+      "additionalProperties": false
+    },
+    "TaskCommand": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "DesiredControllerState": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "object",
+          "properties": {
+            "interval": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "minimum": 10
+            }
+          },
+          "required": [
+            "interval"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
