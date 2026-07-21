@@ -19,18 +19,18 @@
 extern crate alloc;
 
 mod config;
+#[cfg(feature = "esp32-sensors")]
+mod sensors;
 
 use alloc::boxed::Box;
 use alloc::format;
-use alloc::string::String;
-use alloc::vec;
 use alloc::vec::Vec;
 
 use airalert_controller_core::contract::{
     self, DEVICE_OFFLINE, DEVICE_ONLINE, REGISTRATION_TOPIC, TASK_SENSOR,
 };
 use airalert_controller_core::models::{DataAirQuality, TaskCommand};
-use airalert_controller_core::sensor::{self, MockSensor, Sensor};
+use airalert_controller_core::sensor::{self, Sensor};
 use embassy_executor::Spawner;
 use embassy_futures::select::{select, Either};
 use embassy_net::dns::DnsQueryType;
@@ -110,7 +110,20 @@ async fn main(spawner: Spawner) {
     let status_topic = contract::status_topic(&device_id);
     let task_topic = contract::task_topic(&device_id);
     let sensor_topic = contract::sensor_topic(&device_id);
-    let mut sensors: Vec<Box<dyn Sensor>> = vec![Box::new(MockSensor)];
+
+    // Real hardware sensors (feature `esp32-sensors`) or the shared mock.
+    #[cfg(feature = "esp32-sensors")]
+    let mut sensors: Vec<Box<dyn Sensor>> = sensors::build(
+        peripherals.I2C0,
+        peripherals.GPIO8,
+        peripherals.GPIO9,
+        peripherals.UART1,
+        peripherals.GPIO20,
+        peripherals.GPIO21,
+    );
+    #[cfg(not(feature = "esp32-sensors"))]
+    let mut sensors: Vec<Box<dyn Sensor>> =
+        alloc::vec![Box::new(airalert_controller_core::sensor::MockSensor)];
 
     // Reconnect loop: a dropped broker connection restarts the whole session.
     loop {

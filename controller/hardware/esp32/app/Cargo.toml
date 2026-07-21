@@ -28,6 +28,13 @@ embedded-io-async = "0.6"
 serde-json-core = "0.6"
 static_cell = "2"
 
+# Real hardware sensors — only with the `esp32-sensors` feature (SCD41 over I2C,
+# SDS011 over UART). Off by default so the firmware builds with the mock sensor.
+scd4x = { version = "0.3", features = ["scd41"], optional = true }
+
+[features]
+esp32-sensors = ["dep:scd4x"]
+
 [profile.release]
 opt-level = "s"
 lto = true

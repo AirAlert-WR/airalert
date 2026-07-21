@@ -39,8 +39,22 @@ WIFI_SSID=… WIFI_PASSWORD=… BROKER_HOST=cloud.local \
   cargo xtask esp32 build --release
 ```
 
-## Status
+## Sensors
 
-The mock sensor runs today; real esp-hal I2C/UART sensor drivers (SCD41, SDS011)
-implementing the same `core::sensor::Sensor` trait as the Pi ones are the next
-step, along with a TLS broker option.
+The mock sensor (from `core`) runs by default. The `esp32-sensors` feature adds
+real esp-hal drivers implementing the same `core::sensor::Sensor` trait as the Pi:
+
+- **SCD41** (CO2/temp/humidity) over I2C0 (SDA=GPIO8, SCL=GPIO9), periodic mode.
+- **SDS011** (PM2.5/PM10) over UART1 (RX=GPIO20, TX=GPIO21).
+
+```bash
+cargo xtask esp32 build --release --hw   # real sensors
+cargo xtask esp32 build --release        # mock
+```
+
+Adjust the pins in `sensors.rs` for your board.
+
+## Next
+
+A TLS broker option and a Wi-Fi provisioning portal (instead of compile-time
+credentials).

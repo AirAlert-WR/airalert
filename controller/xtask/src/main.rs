@@ -9,7 +9,7 @@
 //!   cargo xtask rpi   selftest            # one local measurement cycle
 //!   cargo xtask rpi   build [--release] [--hw]   # --hw = real sensors (rpi feature)
 //!   cargo xtask rpi   image               # build the Buildroot SD image
-//!   cargo xtask esp32 build [--release]   # build the Embassy firmware (riscv32imc)
+//!   cargo xtask esp32 build [--release] [--hw]   # --hw = real sensors (SCD41/SDS011)
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
 //! Bare `cargo xtask` is wired via controller/.cargo/config.toml.
@@ -78,6 +78,9 @@ fn main() {
                 .args(["build", "--target", ESP32_TARGET]);
             if args.iter().any(|a| a == "--release") {
                 c.arg("--release");
+            }
+            if args.iter().any(|a| a == "--hw") {
+                c.args(["--features", "esp32-sensors"]);
             }
             run(&mut c);
         }
