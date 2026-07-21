@@ -4,10 +4,9 @@ import { fileURLToPath } from "node:url";
 
 const c = new pulumi.Config();
 
-/** Absolute path helpers (repo root and deploy assets). */
+/** Absolute path to the repo root (used as the Docker build context). */
 const here = dirname(fileURLToPath(import.meta.url)); // infra/
 export const repoRoot = resolve(here, "..");
-export const deployDir = resolve(repoRoot, "cloud/deploy");
 
 /** Which deployment target's native components to use. */
 export type PlatformName = "docker" | "aws" | "azure";

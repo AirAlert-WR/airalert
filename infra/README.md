@@ -19,6 +19,14 @@ on **Bun** (Pulumi has no official Deno runtime) and its `package.json` /
 fragment, and injects that into the services — so the same service images run on
 every platform.
 
+### Config-as-code
+
+Deploy-time configuration is **generated from TypeScript**, not stored as static
+files. E.g. `platforms/docker/config/` builds the EMQX broker config and the
+FusionAuth kickstart from typed inputs at deploy time. Pulumi is the sole
+orchestrator — there is no `docker-compose.yml`; `pulumi up` brings the docker
+platform up locally just as it does a cloud target.
+
 ### Adding a platform
 
 Implement the `Platform` interface in `platforms/<name>/index.ts` (returning the

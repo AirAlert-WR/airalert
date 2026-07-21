@@ -1,9 +1,8 @@
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { cfg, deployDir } from "../../config.ts";
+import { cfg } from "../../config.ts";
 import type { EnvMap } from "../../interfaces.ts";
+import { buildKickstart } from "./config/fusionauth.ts";
 
 export interface FusionAuthArgs {
     network: docker.Network;
@@ -28,8 +27,16 @@ export class FusionAuthComponent extends pulumi.ComponentResource {
             keepLocally: true,
         }, { parent: this });
 
-        const kickstart = readFileSync(resolve(deployDir, "fusionauth/kickstart.json"), "utf-8");
         this.issuer = "http://fusionauth:9011";
+        const kickstart = buildKickstart({
+            adminEmail: "admin@airalert.local",
+            adminPassword: "admin",
+            apiKey: "airalert-bootstrap-key-change-me",
+            applicationId: "e9fdb985-9173-4e01-9d73-ac2d60d1dc8e",
+            redirectUris: ["http://localhost:5173/*", "http://localhost:8000/*"],
+            originUris: ["http://localhost:5173", "http://localhost:8000"],
+            logoutUrl: "http://localhost:5173",
+        });
 
         this.container = new docker.Container(name, {
             name: "airalert-fusionauth",
