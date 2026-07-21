@@ -30,6 +30,10 @@ export const cfg = {
     mqttServiceUser: c.get("mqttServiceUser") ?? "airalert-service",
     mqttServicePassword: c.get("mqttServicePassword") ?? "airalert-service-secret",
 
+    // Shared registration credential every device carries (self-registration model)
+    registrationUser: c.get("registrationUser") ?? "airalert-device",
+    registrationPassword: c.get("registrationPassword") ?? "airalert-device-secret",
+
     // OIDC
     authEnabled: c.getBoolean("authEnabled") ?? false,
 

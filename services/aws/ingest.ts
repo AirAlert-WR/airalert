@@ -1,42 +1,61 @@
 import { IoTDataPlaneClient, PublishCommand } from "@aws-sdk/client-iot-data-plane";
-import { controllerIdFromTopic, TASK_NAME_SENSOR, taskTopic } from "@airalert/shared";
-import { handleMeasurement } from "@airalert/core";
+import {
+    controllerIdFromTopic,
+    DEVICE_STATUS,
+    REGISTRATION_TOPIC,
+    TASK_NAME_SENSOR,
+    taskTopic,
+    TOPIC_SEGMENT_SENSOR,
+    TOPIC_SEGMENT_STATUS,
+} from "@airalert/shared";
+import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
 
 import { awsConfig } from "./config.ts";
 import { DynamoDatastore } from "./adapters/dynamo.ts";
 
 /**
- * AWS ingest Lambda, invoked by the IoT rule
- *   SELECT topic() as id, * as data FROM '+/sensor'
+ * AWS ingest Lambda (registration model). Invoked by IoT rules that forward
+ *   SELECT topic() as topic, * as payload FROM 'registration'
+ *   SELECT topic() as topic, * as payload FROM '+/sensor'
+ * (device online/offline is best driven by IoT lifecycle presence events).
  *
- * It delegates to the shared `handleMeasurement` handler, then (like the former
- * HandleMeasurementLambda) waits the controller's interval and re-triggers a
- * measurement on `<id>/task`. The Lambda timeout must exceed the interval.
+ * Dispatches to the shared handlers, then — after the slot interval — re-triggers
+ * a measurement on `<id>/task`. The Lambda timeout must exceed the interval.
  */
-
 const datastore = new DynamoDatastore();
 const iotData = new IoTDataPlaneClient({ region: awsConfig.region });
 
-interface IotRuleEvent {
-    id: string; // topic, e.g. "controller-123/sensor"
-    data: Record<string, unknown>;
+interface IotEvent {
+    topic: string;
+    payload: unknown;
 }
-
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-export async function handler(event: IotRuleEvent): Promise<void> {
-    const controllerId = controllerIdFromTopic(event.id);
-    if (!controllerId) return;
+export async function handler(event: IotEvent): Promise<void> {
+    const { topic, payload } = event;
 
-    const result = await handleMeasurement(datastore, controllerId, event.data);
-    if (!result.stored || result.retriggerAfterSec === undefined) return;
+    if (topic === REGISTRATION_TOPIC) {
+        await handleAnnounce(datastore, payload);
+        return;
+    }
+    const deviceId = controllerIdFromTopic(topic);
+    if (!deviceId) return;
 
-    await sleep(result.retriggerAfterSec * 1000);
-    await iotData.send(
-        new PublishCommand({
-            topic: taskTopic(controllerId),
-            qos: 0,
-            payload: Buffer.from(JSON.stringify({ name: TASK_NAME_SENSOR })),
-        }),
-    );
+    if (topic.endsWith(`/${TOPIC_SEGMENT_STATUS}`)) {
+        const online = payload === DEVICE_STATUS.ONLINE ||
+            (payload as { status?: string })?.status === DEVICE_STATUS.ONLINE;
+        await setDeviceOnline(datastore, deviceId, online);
+        return;
+    }
+    if (topic.endsWith(`/${TOPIC_SEGMENT_SENSOR}`)) {
+        const result = await handleMeasurement(datastore, deviceId, payload);
+        if (result.stored && result.retriggerAfterSec !== undefined) {
+            await sleep(result.retriggerAfterSec * 1000);
+            await iotData.send(new PublishCommand({
+                topic: taskTopic(deviceId),
+                qos: 0,
+                payload: Buffer.from(JSON.stringify({ name: TASK_NAME_SENSOR })),
+            }));
+        }
+    }
 }

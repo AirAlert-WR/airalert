@@ -3,7 +3,7 @@ import type {
     DataAirQualityForController,
     DataAirQualityForTime,
 } from "@airalert/shared";
-import type { Services } from "../ports.ts";
+import type { Datastore } from "../ports.ts";
 import { createTimeSegmentsFromUntil, findClosestDataBefore } from "./data_time.ts";
 
 /** Static guiding/reference values for the air quality metrics. */
@@ -12,26 +12,27 @@ export function getDataGuiding(): DataAirQuality {
 }
 
 /**
- * Air quality per controller across `segments` evenly spaced points between
- * `untilTimestamp` and `nowISO`. Where a controller lacks an exact reading at a
- * segment, the nearest earlier value is carried forward. `nowISO` is injected
- * for determinism/testability.
+ * Air quality per **assigned device** across `segments` evenly spaced points
+ * between `untilTimestamp` and `nowISO` (entries are keyed by device id; the
+ * frontend maps devices to their slot names). `nowISO` is injected for testability.
  */
 export async function getDataForTime(
-    svc: Services,
+    datastore: Datastore,
     untilTimestamp: string,
     segments: number,
     nowISO: string,
 ): Promise<DataAirQualityForTime[]> {
-    const entries = await svc.datastore.queryMeasurements(untilTimestamp, nowISO);
-    const controllerIDs = await svc.datastore.listControllerIds();
+    const entries = await datastore.queryMeasurements(untilTimestamp, nowISO);
+    const deviceIds = (await datastore.listSlots())
+        .map((s) => s.deviceId)
+        .filter((d): d is string => d !== null);
     const timeSegments = createTimeSegmentsFromUntil(nowISO, untilTimestamp, segments);
 
     const result: DataAirQualityForTime[] = [];
     for (const timeISO of timeSegments) {
         const entriesForTime: DataAirQualityForController[] = [];
-        for (const controllerID of controllerIDs) {
-            const found = findClosestDataBefore(entries, controllerID, timeISO);
+        for (const deviceId of deviceIds) {
+            const found = findClosestDataBefore(entries, deviceId, timeISO);
             entriesForTime.push({ controllerID: found.controllerID, data: found.data });
         }
         result.push({ timeStampISO: timeISO, entries: entriesForTime });

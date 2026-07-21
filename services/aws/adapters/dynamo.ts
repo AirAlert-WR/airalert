@@ -7,117 +7,167 @@ import {
     ScanCommand,
     UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { ControllerRecord, CreateControllerInput, Datastore } from "@airalert/core";
-import type { DataAirQuality, DataAirQualityStoredEntry } from "@airalert/shared";
+import type { Datastore } from "@airalert/core";
+import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { awsConfig } from "../config.ts";
 
-/** DynamoDB adapter implementing the {@link Datastore} port (AWS platform). */
+/** DynamoDB adapter implementing the {@link Datastore} port (registration model). */
 export class DynamoDatastore implements Datastore {
-    private readonly doc = DynamoDBDocumentClient.from(
-        new DynamoDBClient({ region: awsConfig.region }),
-    );
-    private readonly controllers = awsConfig.controllersTable;
+    private readonly doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: awsConfig.region }));
+    private readonly devices = awsConfig.devicesTable;
+    private readonly slotsTable = awsConfig.slotsTable;
     private readonly measurements = awsConfig.measurementsTable;
 
-    /** Tables are provisioned by Pulumi. */
     init(): Promise<void> {
-        return Promise.resolve();
+        return Promise.resolve(); // tables provisioned by Pulumi
     }
 
-    async listControllerIds(): Promise<string[]> {
-        const out = await this.doc.send(
-            new ScanCommand({ TableName: this.controllers, ProjectionExpression: "id" }),
-        );
-        return (out.Items ?? []).map((i) => i.id as string).sort();
+    // --- Devices ---
+    async upsertDevice(input: { deviceId: string; target?: string }): Promise<void> {
+        await this.doc.send(new UpdateCommand({
+            TableName: this.devices,
+            Key: { id: input.deviceId },
+            UpdateExpression: "SET #t = if_not_exists(#t, :t), last_seen = :now, online = :on",
+            ExpressionAttributeNames: { "#t": "target" },
+            ExpressionAttributeValues: {
+                ":t": input.target ?? null,
+                ":now": new Date().toISOString(),
+                ":on": true,
+            },
+        }));
     }
-
-    async getController(id: string): Promise<ControllerRecord | null> {
-        const out = await this.doc.send(new GetCommand({ TableName: this.controllers, Key: { id } }));
-        if (!out.Item) return null;
+    async setDeviceStatus(deviceId: string, online: boolean): Promise<void> {
+        await this.doc.send(new UpdateCommand({
+            TableName: this.devices,
+            Key: { id: deviceId },
+            UpdateExpression: "SET online = :on, last_seen = :now",
+            ExpressionAttributeValues: { ":on": online, ":now": new Date().toISOString() },
+        }));
+    }
+    async listDevices(): Promise<Device[]> {
+        const out = await this.doc.send(new ScanCommand({ TableName: this.devices }));
+        return (out.Items ?? []).map((i) => this.deviceFrom(i));
+    }
+    async getDevice(deviceId: string): Promise<Device | null> {
+        const out = await this.doc.send(new GetCommand({ TableName: this.devices, Key: { id: deviceId } }));
+        return out.Item ? this.deviceFrom(out.Item) : null;
+    }
+    private deviceFrom(i: Record<string, unknown>): Device {
         return {
-            id: out.Item.id,
-            name: out.Item.name,
-            interval: out.Item.interval,
-            configUrl: out.Item.configUrl ?? "",
+            id: i.id as string,
+            target: (i.target as string | null) ?? null,
+            lastSeenISO: (i.last_seen as string) ?? new Date(0).toISOString(),
+            online: !!i.online,
         };
     }
 
-    async hasController(id: string): Promise<boolean> {
-        const out = await this.doc.send(
-            new GetCommand({ TableName: this.controllers, Key: { id }, ProjectionExpression: "id" }),
-        );
-        return !!out.Item;
+    // --- Slots ---
+    private slotFrom(i: Record<string, unknown>): Slot {
+        return {
+            id: i.id as string,
+            name: i.name as string,
+            interval: i.interval as number,
+            deviceId: (i.device_id as string | null) ?? null,
+        };
     }
-
-    async createController(input: CreateControllerInput): Promise<void> {
-        await this.doc.send(
-            new PutCommand({
-                TableName: this.controllers,
-                Item: {
-                    id: input.id,
-                    name: input.name,
-                    interval: input.interval,
-                    configUrl: input.configUrl,
-                },
-                ConditionExpression: "attribute_not_exists(id)",
-            }),
-        );
+    async listSlots(): Promise<Slot[]> {
+        const out = await this.doc.send(new ScanCommand({ TableName: this.slotsTable }));
+        return (out.Items ?? []).map((i) => this.slotFrom(i));
     }
-
-    async updateControllerSettings(
-        id: string,
-        settings: { name: string; interval: number },
-    ): Promise<boolean> {
+    async getSlot(slotId: string): Promise<Slot | null> {
+        const out = await this.doc.send(new GetCommand({ TableName: this.slotsTable, Key: { id: slotId } }));
+        return out.Item ? this.slotFrom(out.Item) : null;
+    }
+    async createSlot(input: { id: string; name: string; interval: number }): Promise<void> {
+        await this.doc.send(new PutCommand({
+            TableName: this.slotsTable,
+            Item: { id: input.id, name: input.name, interval: input.interval, device_id: null },
+            ConditionExpression: "attribute_not_exists(id)",
+        }));
+    }
+    async updateSlotSettings(slotId: string, s: { name: string; interval: number }): Promise<boolean> {
         try {
-            await this.doc.send(
-                new UpdateCommand({
-                    TableName: this.controllers,
-                    Key: { id },
-                    UpdateExpression: "SET #n = :n, #i = :iv",
-                    ExpressionAttributeNames: { "#n": "name", "#i": "interval" },
-                    ExpressionAttributeValues: { ":n": settings.name, ":iv": settings.interval },
-                    ConditionExpression: "attribute_exists(id)",
-                }),
-            );
+            await this.doc.send(new UpdateCommand({
+                TableName: this.slotsTable,
+                Key: { id: slotId },
+                UpdateExpression: "SET #n = :n, #i = :iv",
+                ExpressionAttributeNames: { "#n": "name", "#i": "interval" },
+                ExpressionAttributeValues: { ":n": s.name, ":iv": s.interval },
+                ConditionExpression: "attribute_exists(id)",
+            }));
             return true;
         } catch (e) {
             if (e instanceof Error && e.name === "ConditionalCheckFailedException") return false;
             throw e;
         }
     }
-
-    async deleteController(id: string): Promise<void> {
-        await this.doc.send(new DeleteCommand({ TableName: this.controllers, Key: { id } }));
+    async deleteSlot(slotId: string): Promise<void> {
+        await this.doc.send(new DeleteCommand({ TableName: this.slotsTable, Key: { id: slotId } }));
+    }
+    async assignDevice(slotId: string, deviceId: string | null): Promise<boolean> {
+        // A device fills at most one slot: clear it elsewhere first.
+        if (deviceId !== null) {
+            const held = await this.doc.send(new ScanCommand({
+                TableName: this.slotsTable,
+                FilterExpression: "device_id = :d",
+                ExpressionAttributeValues: { ":d": deviceId },
+            }));
+            for (const s of held.Items ?? []) {
+                await this.doc.send(new UpdateCommand({
+                    TableName: this.slotsTable,
+                    Key: { id: s.id },
+                    UpdateExpression: "SET device_id = :null",
+                    ExpressionAttributeValues: { ":null": null },
+                }));
+            }
+        }
+        try {
+            await this.doc.send(new UpdateCommand({
+                TableName: this.slotsTable,
+                Key: { id: slotId },
+                UpdateExpression: "SET device_id = :d",
+                ExpressionAttributeValues: { ":d": deviceId },
+                ConditionExpression: "attribute_exists(id)",
+            }));
+            return true;
+        } catch (e) {
+            if (e instanceof Error && e.name === "ConditionalCheckFailedException") return false;
+            throw e;
+        }
+    }
+    async slotForDevice(deviceId: string): Promise<Slot | null> {
+        const out = await this.doc.send(new ScanCommand({
+            TableName: this.slotsTable,
+            FilterExpression: "device_id = :d",
+            ExpressionAttributeValues: { ":d": deviceId },
+        }));
+        return out.Items && out.Items[0] ? this.slotFrom(out.Items[0]) : null;
     }
 
-    async insertMeasurement(controllerId: string, data: Partial<DataAirQuality>): Promise<void> {
-        await this.doc.send(
-            new PutCommand({
-                TableName: this.measurements,
-                Item: {
-                    controller_id: controllerId,
-                    ts: new Date().toISOString(),
-                    pm2_5: data.pm2_5,
-                    pm10: data.pm10,
-                    co2: data.co2,
-                    temperature: data.temperature,
-                    humidity: data.humidity,
-                },
-            }),
-        );
+    // --- Measurements ---
+    async insertMeasurement(deviceId: string, data: Partial<DataAirQuality>): Promise<void> {
+        await this.doc.send(new PutCommand({
+            TableName: this.measurements,
+            Item: {
+                device_id: deviceId,
+                ts: new Date().toISOString(),
+                pm2_5: data.pm2_5,
+                pm10: data.pm10,
+                co2: data.co2,
+                temperature: data.temperature,
+                humidity: data.humidity,
+            },
+        }));
     }
-
     async queryMeasurements(fromISO: string, toISO: string): Promise<DataAirQualityStoredEntry[]> {
-        const out = await this.doc.send(
-            new ScanCommand({
-                TableName: this.measurements,
-                FilterExpression: "#ts BETWEEN :from AND :to",
-                ExpressionAttributeNames: { "#ts": "ts" },
-                ExpressionAttributeValues: { ":from": fromISO, ":to": toISO },
-            }),
-        );
+        const out = await this.doc.send(new ScanCommand({
+            TableName: this.measurements,
+            FilterExpression: "#ts BETWEEN :from AND :to",
+            ExpressionAttributeNames: { "#ts": "ts" },
+            ExpressionAttributeValues: { ":from": fromISO, ":to": toISO },
+        }));
         return (out.Items ?? []).map((i) => ({
-            controllerID: i.controller_id as string,
+            controllerID: i.device_id as string,
             timeStampISO: i.ts as string,
             data: {
                 pm2_5: i.pm2_5,
@@ -127,17 +177,5 @@ export class DynamoDatastore implements Datastore {
                 humidity: i.humidity,
             } as DataAirQuality,
         }));
-    }
-
-    async getInterval(id: string): Promise<number | null> {
-        const out = await this.doc.send(
-            new GetCommand({
-                TableName: this.controllers,
-                Key: { id },
-                ProjectionExpression: "#i",
-                ExpressionAttributeNames: { "#i": "interval" },
-            }),
-        );
-        return (out.Item?.interval as number | undefined) ?? null;
     }
 }

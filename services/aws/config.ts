@@ -8,12 +8,7 @@ function env(key: string, fallback?: string): string {
 
 export const awsConfig = {
     region: env("AWS_REGION", "eu-central-1"),
-    controllersTable: env("CONTROLLERS_TABLE", "AirAlertControllers"),
+    devicesTable: env("DEVICES_TABLE", "AirAlertDevices"),
+    slotsTable: env("SLOTS_TABLE", "AirAlertSlots"),
     measurementsTable: env("MEASUREMENTS_TABLE", "AirAlertMeasurements"),
-    bucket: env("S3_BUCKET", "airalert-config"),
-    /** IoT thing type + policy the provisioner attaches to new devices. */
-    iotThingType: env("IOT_THING_TYPE", "AirAlertController"),
-    iotPolicyName: env("IOT_POLICY_NAME", "airalertcontrollerpolicy"),
-    /** MQTT port devices use to reach IoT Core (mutual-TLS). */
-    deviceMqttPort: Number.parseInt(env("DEVICE_MQTT_PORT", "8883"), 10),
 };
