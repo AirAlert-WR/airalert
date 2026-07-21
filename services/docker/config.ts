@@ -39,6 +39,15 @@ export const registrationConfig = {
     password: env("REGISTRATION_PASSWORD", "airalert-device"),
 };
 
+/**
+ * Shared device **bootstrap token** that gates the device-facing
+ * `/config/bootstrap` fetch (first-boot provisioning). An empty value disables
+ * device access — only operators (OIDC) may then download the bootstrap.
+ */
+export const bootstrapConfig = {
+    token: env("BOOTSTRAP_TOKEN", "airalert-bootstrap"),
+};
+
 /** How a device reaches the broker — written into the bootstrap config. */
 export const deviceMqtt = {
     host: env("DEVICE_MQTT_HOST", "localhost"),

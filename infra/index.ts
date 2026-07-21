@@ -40,6 +40,8 @@ const apiEnv = {
     DEVICE_MQTT_PORT: pulumi.interpolate`${broker.device.port}`,
     DEVICE_MQTT_USE_TLS: String(broker.device.useTls),
     AUTH_ENABLED: String(cfg.authEnabled),
+    // Shared device bootstrap token for the device-facing /config/bootstrap fetch.
+    BOOTSTRAP_TOKEN: cfg.bootstrapToken,
     PORT: "8000",
 };
 

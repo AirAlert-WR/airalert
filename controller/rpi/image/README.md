@@ -42,10 +42,10 @@ AIRALERT_CONFIG_URL="https://cloud.example.org"
 AIRALERT_BOOTSTRAP_TOKEN="…"   # optional bearer for the device-facing endpoint
 ```
 
-> The fetch targets `…/config/bootstrap`. That route is currently behind the
-> operator auth; a device-facing (token-gated) variant is the intended source —
-> until then, pre-flash `config.toml` (downloadable from the frontend) and the
-> provisioner will keep it.
+> The fetch targets `…/config/bootstrap`, which accepts **either** the shared
+> `AIRALERT_BOOTSTRAP_TOKEN` (device first-boot) **or** operator OIDC (frontend
+> download). `prep` bakes the token into `airalert-provision.env`. Pre-flashing
+> a `config.toml` still works — the provisioner keeps it as-is.
 
 ## Build
 

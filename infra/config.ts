@@ -34,6 +34,10 @@ export const cfg = {
     registrationUser: c.get("registrationUser") ?? "airalert-device",
     registrationPassword: c.get("registrationPassword") ?? "airalert-device-secret",
 
+    // Shared device bootstrap token: gates the device-facing /config/bootstrap
+    // fetch (first-boot provisioning). Baked into the image's provision.env.
+    bootstrapToken: c.get("bootstrapToken") ?? "airalert-bootstrap",
+
     // OIDC
     authEnabled: c.getBoolean("authEnabled") ?? false,
 

@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Context, Next } from "hono";
-import { authConfig } from "./config.ts";
+import { authConfig, bootstrapConfig } from "./config.ts";
 
 /**
  * Provider-neutral OIDC bearer-token middleware (docker platform's HTTP
@@ -51,4 +51,27 @@ export async function requireAuth(c: Context, next: Next): Promise<Response | vo
     } catch (_e) {
         return c.json({ message: "Invalid or expired token" }, 401);
     }
+}
+
+/** Constant-time string equality (avoid leaking the match position via timing). */
+function timingSafeEqual(a: string, b: string): boolean {
+    if (a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+}
+
+/**
+ * Guard for the device-facing bootstrap endpoint. Accepts EITHER the shared
+ * device bootstrap token (a device's first-boot fetch) OR a valid operator OIDC
+ * token (the frontend download) — so the same route serves both. When the token
+ * doesn't match it falls back to {@link requireAuth}.
+ */
+export async function requireAuthOrBootstrapToken(c: Context, next: Next): Promise<Response | void> {
+    const [scheme, token] = (c.req.header("Authorization") ?? "").split(" ");
+    const expected = bootstrapConfig.token;
+    if (scheme === "Bearer" && token && expected && timingSafeEqual(token, expected)) {
+        return await next();
+    }
+    return await requireAuth(c, next);
 }
