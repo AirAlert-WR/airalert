@@ -93,6 +93,23 @@ pulumi config set airalert:platform docker   # or 'aws' (run `deno task build:aw
 pulumi up
 ```
 
+## Admin CLI (portable instances)
+
+A platform-agnostic rescue tool for the state that must survive a re-deploy —
+devices, slots (with assignments) and measurement history. It works directly
+over the `AdminStore` ports (not the frontend) and reads/writes a single
+portable JSON snapshot, so an instance can even move between platforms.
+
+```bash
+deno task admin export backup.json            # dump the current instance
+deno task admin import backup.json --clear    # restore an exact replica
+deno task admin import backup.json            # merge onto existing state
+deno task admin import backup.json --platform aws
+```
+
+The platform defaults to `$AIRALERT_PLATFORM` (or `docker`); the selected
+adapter reads its connection settings from the same env vars the services use.
+
 ## Status
 
 | Area | State |
@@ -104,7 +121,9 @@ pulumi up
 | Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
 | AWS reference target: same handlers on Lambda · API GW · DynamoDB · Cognito · IoT Core | ✅ (static) |
 | Frontend off Amplify → SolidJS + Vite + Kobalte + Corvu (on Deno), OIDC + shared Zod | ✅ |
-| Raspberry-Pi-OS-Lite image pipeline; Azure target | 🔜 later |
+| Registration model: self-id + MQTT announce/LWT, virtual slots, devices+slots UI | ✅ |
+| Admin CLI: portable-instance backup/restore/export/import over the ports | ✅ |
+| Raspberry-Pi-OS-Lite image pipeline; Rust controller base; Azure target | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack
 (`pulumi up`) is exercised on a host with Docker.

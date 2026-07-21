@@ -1,15 +1,20 @@
 import postgres from "postgres";
-import type { Datastore } from "@airalert/core";
+import type { BackupStore, Datastore } from "@airalert/core";
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { dbConfig } from "../config.ts";
 import type { CredentialStore, MqttCredential } from "./credential_store.ts";
 
+/** Widest ISO range for an unbounded measurement export. */
+const ISO_MIN = new Date(0).toISOString();
+const ISO_MAX = "9999-12-31T23:59:59.999Z";
+
 /**
  * PostgreSQL adapter (docker platform). Implements the {@link Datastore} port
- * (devices, slots, measurements) plus the docker-local {@link CredentialStore}
- * that backs EMQX's Postgres authentication.
+ * (devices, slots, measurements), the {@link BackupStore} port (Admin CLI
+ * backup/restore) plus the docker-local {@link CredentialStore} that backs
+ * EMQX's Postgres authentication.
  */
-export class PostgresDatastore implements Datastore, CredentialStore {
+export class PostgresDatastore implements Datastore, BackupStore, CredentialStore {
     private readonly sql = postgres(dbConfig.url, { onnotice: () => {} });
 
     async init(): Promise<void> {
@@ -130,6 +135,38 @@ export class PostgresDatastore implements Datastore, CredentialStore {
                 humidity: r.humidity,
             },
         }));
+    }
+
+    // --- BackupStore (Admin CLI portable instances) ---
+    exportMeasurements(): Promise<DataAirQualityStoredEntry[]> {
+        return this.queryMeasurements(ISO_MIN, ISO_MAX);
+    }
+    async restoreDevice(device: Device): Promise<void> {
+        await this.sql`
+            INSERT INTO devices (id, target, last_seen, online)
+            VALUES (${device.id}, ${device.target}, ${device.lastSeenISO}, ${device.online})
+            ON CONFLICT (id) DO UPDATE SET
+                target = EXCLUDED.target, last_seen = EXCLUDED.last_seen, online = EXCLUDED.online
+        `;
+    }
+    async restoreMeasurements(entries: DataAirQualityStoredEntry[]): Promise<void> {
+        for (const e of entries) {
+            await this.sql`
+                INSERT INTO measurements (device_id, ts, pm2_5, pm10, co2, temperature, humidity)
+                VALUES (${e.controllerID}, ${e.timeStampISO}, ${e.data.pm2_5 ?? null},
+                        ${e.data.pm10 ?? null}, ${e.data.co2 ?? null},
+                        ${e.data.temperature ?? null}, ${e.data.humidity ?? null})
+            `;
+        }
+    }
+    async clearAll(): Promise<void> {
+        // Broker credentials are intentionally left intact (regenerated on boot).
+        await this.sql`TRUNCATE measurements, slots, devices RESTART IDENTITY CASCADE`;
+    }
+
+    /** Release the connection pool (CLI/one-shot use). */
+    close(): Promise<void> {
+        return this.sql.end();
     }
 
     // --- CredentialStore (docker-local, for EMQX auth) ---
