@@ -29,9 +29,27 @@ nix run .#rpi-rs-selftest
 
 Uniform flags: `--config <path>`, `--mock`, `--selftest`, plus `--device-id-file`.
 
+## Sensors
+
+The mock sensor is always available. The `rpi` feature adds the real hardware
+drivers implementing the same `Sensor` trait:
+
+- **SDS011** (PM2.5 / PM10) over USB serial (`/dev/ttyUSB0`) — reads the sensor's
+  10-byte report frames.
+- **SCD41** (CO2 / temperature / humidity) over I2C (`/dev/i2c-1`) — single-shot
+  measurements via the `scd4x` crate.
+
+```bash
+cargo build --features rpi        # real drivers (host-compilable, runs on the Pi)
+cargo run                          # mock (no feature) — runs anywhere
+```
+
+With `--features rpi` and without `--mock`, hardware is used and falls back to
+the mock if init fails. The Pi image (`../image`) builds with this feature.
+
 ## Status
 
 Implemented: self-assigned device id, MQTT announce + retained online/offline
-(last will), task-triggered measurements, TOML broker-bootstrap config, mock
-sensors, generated wire models. Real sensor drivers (SDS011, SCD41) will
-implement the `Sensor` trait behind an `rpi` feature — the next migration step.
+(last will), task-triggered measurements, TOML broker-bootstrap config,
+generated wire models, mock **and** real SDS011/SCD41 drivers. This is the full
+controller behaviour in Rust — the gradual migration off Python can proceed.

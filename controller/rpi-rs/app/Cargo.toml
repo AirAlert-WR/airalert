@@ -18,6 +18,17 @@ serde_json = "1"
 toml = "0.8"
 uuid = { version = "1", features = ["v4"] }
 
+# Hardware sensor drivers — only on the Raspberry Pi target (`rpi` feature).
+serialport = { version = "4", default-features = false, optional = true }
+linux-embedded-hal = { version = "0.4", optional = true }
+scd4x = { version = "0.3", features = ["scd41"], optional = true }
+embedded-hal = { version = "1", optional = true }
+
+[features]
+# Real measuring hardware (SDS011 PM over serial, SCD41 CO2/T/rH over I2C).
+# Off by default so the controller builds and runs anywhere (mock sensors).
+rpi = ["dep:serialport", "dep:linux-embedded-hal", "dep:scd4x", "dep:embedded-hal"]
+
 [build-dependencies]
 # Rust type-sync: generate models from the shared controller JSON schema.
 typify = "0.7"

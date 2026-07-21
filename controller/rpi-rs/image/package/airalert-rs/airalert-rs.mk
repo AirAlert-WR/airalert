@@ -13,6 +13,9 @@ AIRALERT_RS_SITE = $(BR2_EXTERNAL_AIRALERTRS_PATH)/../app
 AIRALERT_RS_SITE_METHOD = local
 AIRALERT_RS_LICENSE = MIT
 
+# Build with the real hardware drivers (SDS011 serial + SCD41 I2C).
+AIRALERT_RS_CARGO_BUILD_OPTS = --features rpi
+
 define AIRALERT_RS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/target/$(RUSTC_TARGET_NAME)/release/airalert-rpi-rs \
 		$(TARGET_DIR)/usr/bin/airalert-rpi-rs
