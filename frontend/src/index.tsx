@@ -1,7 +1,7 @@
 import { render } from "solid-js/web";
 import { Route, Router } from "@solidjs/router";
 import App from "./App.tsx";
-import Controllers from "./pages/Controllers.tsx";
+import Devices from "./pages/Devices.tsx";
 import Analytics from "./pages/Analytics.tsx";
 import About from "./pages/About.tsx";
 import { auth } from "./auth.ts";
@@ -15,7 +15,7 @@ async function boot() {
     render(
         () => (
             <Router root={App}>
-                <Route path="/" component={Controllers} />
+                <Route path="/" component={Devices} />
                 <Route path="/analytics" component={Analytics} />
                 <Route path="/about" component={About} />
             </Router>

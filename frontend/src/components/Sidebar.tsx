@@ -9,7 +9,7 @@ export default function Sidebar() {
                 <span class="logo">◈</span> AirAlert
             </div>
             <nav class="nav">
-                <A href="/" end class="nav-link">Controllers</A>
+                <A href="/" end class="nav-link">Devices</A>
                 <A href="/analytics" class="nav-link">Analytics</A>
                 <A href="/about" class="nav-link">About</A>
             </nav>

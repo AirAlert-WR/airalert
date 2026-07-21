@@ -58,7 +58,13 @@ a { color: inherit; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .card-top { display: flex; align-items: center; justify-content: space-between; }
 .badge { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .55rem; font-size: .78rem; color: var(--muted); }
+.badge.ok { color: var(--accent, #2ec27e); border-color: currentColor; }
+.badge.off { color: var(--danger); border-color: currentColor; }
 .card-actions { display: flex; gap: .4rem; margin-top: .35rem; flex-wrap: wrap; }
+
+/* Section headings within a page + multi-button page headers */
+.section-title { font-size: 1rem; font-weight: 600; margin: 1.5rem 0 .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.head-actions { display: flex; gap: .5rem; }
 
 /* Panels & text */
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }

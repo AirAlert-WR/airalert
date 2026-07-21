@@ -1,14 +1,14 @@
 import Dialog from "corvu/dialog";
 import { createEffect, createSignal, Show } from "solid-js";
-import type { MutableControllerCloudSettings } from "@airalert/shared";
+import type { MutableSlotSettings } from "@airalert/shared";
 
-/** Add/edit a controller. Controlled via `open` / `onOpenChange`. */
-export default function ControllerDialog(props: {
+/** Add/edit a slot (name + measurement interval). Controlled via `open`. */
+export default function SlotDialog(props: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title: string;
-    initial?: MutableControllerCloudSettings;
-    onSave: (settings: MutableControllerCloudSettings) => Promise<void>;
+    initial?: MutableSlotSettings;
+    onSave: (settings: MutableSlotSettings) => Promise<void>;
 }) {
     const [name, setName] = createSignal("");
     const [intervalSec, setIntervalSec] = createSignal(15);
