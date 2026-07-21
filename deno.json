@@ -2,16 +2,18 @@
   "//": "AirAlert monorepo — Deno workspace root. The Pulumi program in ./infra runs on Bun (Pulumi has no official Deno runtime) and has its own package.json; everything else runs on Deno.",
   "nodeModulesDir": "none",
   "workspace": [
-    "./shared"
+    "./shared",
+    "./core"
   ],
   "exclude": [
     "infra",
-    "node_modules",
-    "cloud/frontend"
+    "node_modules"
   ],
   "imports": {
     "@airalert/shared": "./shared/src/mod.ts",
     "@airalert/shared/": "./shared/src/",
+    "@airalert/core": "./core/mod.ts",
+    "@airalert/core/": "./core/",
     "zod": "npm:zod@^3.23.8",
     "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1",
     "hono": "npm:hono@^4.6.0",
@@ -20,14 +22,19 @@
     "postgres": "npm:postgres@^3.4.4",
     "mqtt": "npm:mqtt@^5.10.0",
     "jszip": "npm:jszip@^3.10.1",
-    "@aws-sdk/client-s3": "npm:@aws-sdk/client-s3@^3.658.0"
+    "@aws-sdk/client-s3": "npm:@aws-sdk/client-s3@^3.658.0",
+    "@aws-sdk/client-dynamodb": "npm:@aws-sdk/client-dynamodb@^3.658.0",
+    "@aws-sdk/lib-dynamodb": "npm:@aws-sdk/lib-dynamodb@^3.658.0",
+    "@aws-sdk/client-iot": "npm:@aws-sdk/client-iot@^3.658.0",
+    "@aws-sdk/client-iot-data-plane": "npm:@aws-sdk/client-iot-data-plane@^3.658.0"
   },
   "tasks": {
     "gen:types": "deno run -A shared/scripts/generate.ts",
-    "check": "deno check shared/src/mod.ts cloud/services/api/main.ts cloud/services/ingest/main.ts",
-    "test": "deno test -A cloud/services",
-    "api": "deno run -A --watch cloud/services/api/main.ts",
-    "ingest": "deno run -A --watch cloud/services/ingest/main.ts"
+    "build:aws": "deno run -A services/aws/build.ts",
+    "check": "deno check core/mod.ts services/docker/api.ts services/docker/ingest.ts",
+    "test": "deno test -A core",
+    "api": "deno run -A --watch services/docker/api.ts",
+    "ingest": "deno run -A --watch services/docker/ingest.ts"
   },
   "fmt": {
     "useTabs": false,

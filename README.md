@@ -16,16 +16,24 @@ implementations selected per stack.
 ```
 airalert/
 ├── Pulumi.yaml, package.json   # central Pulumi deploy — runs on Bun, at the root
-├── infra/                      # Pulumi program
-│   ├── interfaces.ts           #   platform abstraction (auth, broker, datastore, …)
-│   └── platforms/              #   docker (self-hosted) · aws · azure (native components)
+├── infra/                      # DEPLOY (Bun): platform abstraction + config-as-code
+│   ├── interfaces.ts           #   Platform: datastore·objectStore·broker·auth·compute
+│   └── platforms/{docker,…}    #   native infra per target (images, containers, gen'd config)
+├── core/                       # DOMAIN (Deno): ports + handlers — no framework/driver/SDK
+│   ├── ports.ts                #   Datastore·ObjectStore ports the handlers depend on
+│   └── handlers/               #   business logic (controllers, data, ingest)
+├── services/                   # RUNTIME (Deno): per-platform entrypoints + adapters
+│   └── docker/                 #   Hono API + MQTT ingest + Postgres/MinIO adapters
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
-├── cloud/
-│   ├── services/               # Deno services: REST API + MQTT ingest worker (pluggable backends)
-│   ├── frontend/               # web dashboard (later)
-│   └── deploy/                 # docker-compose dev mirror of the docker platform
-└── controller/                 # Raspberry-Pi program (Python)
+├── controller/                 # Raspberry-Pi program (Python)
+└── (frontend later)
 ```
+
+Three layers keep the design cloud-native and portable: **`core/`** holds the
+platform-agnostic business logic behind ports; **`services/<platform>`** provides
+the runtime adapters + entrypoint (docker uses Hono + Postgres/MinIO; AWS will use
+Lambda + DynamoDB); **`infra/`** provisions each platform's native infrastructure
+and wires the two together. The same handlers run everywhere.
 
 ## Runtimes
 
@@ -45,7 +53,7 @@ The controller runs on **Python 3.11+**.
 `infra/platforms/` implements them with that platform's native services. Select
 the target with `pulumi config set airalert:platform <name>`.
 
-| Component | docker (self-hosted) | aws *(planned)* | azure *(planned)* |
+| Component | docker (self-hosted) | aws | azure *(planned)* |
 |-----------|----------------------|-----------------|-------------------|
 | Auth (OIDC) | FusionAuth | Cognito | Entra ID |
 | MQTT broker | EMQX | IoT Core | IoT Hub |
@@ -71,28 +79,30 @@ Python step). Both generated artifacts are committed.
 
 ## Deploy
 
-```bash
-# Quick local bring-up (mirrors the docker platform):
-cd cloud/deploy && docker compose up --build
+Pulumi is the sole orchestrator — the same `pulumi up` brings the stack up
+locally (docker platform) or on a cloud target. All deploy-time config (broker
+auth, identity provisioning, …) is **generated from TypeScript** at deploy time,
+not kept as static files.
 
-# …or with Pulumi (self-managed state):
+```bash
 bun install
-pulumi login --local
+pulumi login --local          # self-managed state
 pulumi stack init dev
-pulumi up            # platform defaults to 'docker'
+pulumi config set airalert:platform docker   # or 'aws' (run `deno task build:aws` first); azure planned
+pulumi up
 ```
 
 ## Status
 
 | Area | State |
 |------|-------|
-| Monorepo skeleton, `shared/` types + type-sync, `controller/` carried over | ✅ |
+| Monorepo skeleton, `shared/` types + type-sync, `controller/` (uv, TOML config) | ✅ |
 | Deno services (REST API + MQTT ingest), OIDC-discovery auth | ✅ |
 | Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
-| Service backend adapters (datastore/…); pluggable per platform | 🔜 |
-| Controller hardening: `uv`, TOML config, per-session config download | 🔜 |
-| Raspberry-Pi-OS-Lite image pipeline; AWS/Azure targets; frontend off Amplify | 🔜 later |
+| Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
+| Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
+| AWS reference target: same handlers on Lambda · API GW · DynamoDB · Cognito · IoT Core | ✅ (static) |
+| Raspberry-Pi-OS-Lite image pipeline; frontend off Amplify | 🔜 later |
 
-Verification is currently static (typecheck, unit tests, `docker compose
-config`); the running stack (`pulumi up` / `docker compose up`) is exercised on a
-host with Docker.
+Verification is currently static (typecheck, unit tests); the running stack
+(`pulumi up`) is exercised on a host with Docker.

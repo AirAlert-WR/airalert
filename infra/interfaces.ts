@@ -8,8 +8,8 @@ import type * as pulumi from "@pulumi/pulumi";
  * contracts; `index.ts` composes them without knowing the concrete backend.
  *
  * Components contribute an environment fragment that gets injected into the
- * Deno services (whose backends are chosen at runtime by those env vars — see
- * cloud/services/common), plus the resources downstream pieces must wait for.
+ * runtime services (whose adapters read those env vars — see
+ * services/<platform>), plus the resources downstream pieces must wait for.
  */
 
 export type EnvMap = Record<string, pulumi.Input<string>>;

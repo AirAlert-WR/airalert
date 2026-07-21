@@ -2,6 +2,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { cfg } from "./config.ts";
 import type { Platform } from "./interfaces.ts";
 import { DockerPlatform } from "./platforms/docker/index.ts";
+import { AwsPlatform } from "./platforms/aws/index.ts";
 
 /**
  * AirAlert — central Pulumi deploy. Selects a platform, composes its
@@ -13,7 +14,7 @@ function selectPlatform(): Platform {
         case "docker":
             return new DockerPlatform();
         case "aws":
-            throw new Error("The 'aws' platform target is not implemented yet.");
+            return new AwsPlatform();
         case "azure":
             throw new Error("The 'azure' platform target is not implemented yet.");
         default:
@@ -28,11 +29,13 @@ const objectStore = platform.objectStore();
 const broker = platform.broker(datastore.resources);
 const auth = platform.auth(datastore.resources);
 
-// API needs the datastore, object store, auth issuer and device broker info.
+// API needs the datastore, object store, auth issuer, and (for device
+// provisioning) the broker's config + device endpoint.
 const apiEnv = {
     ...datastore.env,
     ...objectStore.env,
     ...auth.env,
+    ...broker.env,
     DEVICE_MQTT_HOST: broker.device.host,
     DEVICE_MQTT_PORT: pulumi.interpolate`${broker.device.port}`,
     DEVICE_MQTT_USE_TLS: String(broker.device.useTls),

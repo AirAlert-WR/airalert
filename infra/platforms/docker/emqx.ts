@@ -1,9 +1,8 @@
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { cfg, deployDir } from "../../config.ts";
+import { cfg } from "../../config.ts";
 import type { BrokerResult, EnvMap } from "../../interfaces.ts";
+import { buildEmqxConfig } from "./config/emqx.ts";
 
 export interface EmqxArgs {
     network: docker.Network;
@@ -23,7 +22,13 @@ export class EmqxComponent extends pulumi.ComponentResource {
             keepLocally: true,
         }, { parent: this });
 
-        const emqxConf = readFileSync(resolve(deployDir, "emqx/emqx.conf"), "utf-8");
+        const emqxConf = buildEmqxConfig({
+            pgHost: "postgres",
+            pgPort: 5432,
+            pgDatabase: cfg.pgDb,
+            pgUser: cfg.pgUser,
+            pgPassword: cfg.pgPassword,
+        });
 
         this.container = new docker.Container(name, {
             name: "airalert-emqx",

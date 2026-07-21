@@ -1,0 +1,9 @@
+{
+  "name": "@airalert/core",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./ports": "./ports.ts",
+    "./handlers": "./mod.ts"
+  }
+}
