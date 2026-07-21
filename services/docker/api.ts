@@ -17,16 +17,18 @@ import {
     type Services,
 } from "@airalert/core";
 
-import { deviceMqtt, serverConfig } from "./config.ts";
+import { serverConfig } from "./config.ts";
 import { PostgresDatastore } from "./adapters/postgres.ts";
 import { MinioObjectStore } from "./adapters/minio.ts";
+import { DockerDeviceProvisioner } from "./adapters/provisioner.ts";
 import { requireAuth } from "./auth.ts";
 
 /** Wire the docker adapters to the shared handlers. */
+const datastore = new PostgresDatastore();
 const svc: Services = {
-    datastore: new PostgresDatastore(),
+    datastore,
     objectStore: new MinioObjectStore(),
-    deviceMqtt,
+    provisioner: new DockerDeviceProvisioner(datastore),
 };
 
 const app = new Hono();

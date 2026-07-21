@@ -1,15 +1,15 @@
 import postgres from "postgres";
-import type {
-    ControllerRecord,
-    CreateControllerInput,
-    Datastore,
-    MqttCredential,
-} from "@airalert/core";
+import type { ControllerRecord, CreateControllerInput, Datastore } from "@airalert/core";
 import type { DataAirQuality, DataAirQualityStoredEntry } from "@airalert/shared";
 import { dbConfig } from "../config.ts";
+import type { CredentialStore, MqttCredential } from "./provisioner.ts";
 
-/** PostgreSQL adapter implementing the {@link Datastore} port (docker platform). */
-export class PostgresDatastore implements Datastore {
+/**
+ * PostgreSQL adapter (docker platform). Implements the universal
+ * {@link Datastore} port plus the docker-local {@link CredentialStore} that
+ * backs EMQX's Postgres authentication.
+ */
+export class PostgresDatastore implements Datastore, CredentialStore {
     private readonly sql = postgres(dbConfig.url, { onnotice: () => {} });
 
     async init(): Promise<void> {
@@ -37,16 +37,10 @@ export class PostgresDatastore implements Datastore {
     }
 
     async createController(input: CreateControllerInput): Promise<void> {
-        await this.sql.begin(async (tx) => {
-            await tx`
-                INSERT INTO controllers (id, name, interval, config_url)
-                VALUES (${input.id}, ${input.name}, ${input.interval}, ${input.configUrl})
-            `;
-            await tx`
-                INSERT INTO mqtt_credentials (username, salt, password_hash, kind)
-                VALUES (${input.credential.username}, ${input.credential.salt}, ${input.credential.passwordHash}, ${input.credential.kind})
-            `;
-        });
+        await this.sql`
+            INSERT INTO controllers (id, name, interval, config_url)
+            VALUES (${input.id}, ${input.name}, ${input.interval}, ${input.configUrl})
+        `;
     }
 
     async updateControllerSettings(
@@ -61,10 +55,7 @@ export class PostgresDatastore implements Datastore {
     }
 
     async deleteController(id: string): Promise<void> {
-        await this.sql.begin(async (tx) => {
-            await tx`DELETE FROM controllers WHERE id = ${id}`;
-            await tx`DELETE FROM mqtt_credentials WHERE username = ${id}`;
-        });
+        await this.sql`DELETE FROM controllers WHERE id = ${id}`;
     }
 
     async insertMeasurement(controllerId: string, data: Partial<DataAirQuality>): Promise<void> {
@@ -120,5 +111,9 @@ export class PostgresDatastore implements Datastore {
             ON CONFLICT (username)
             DO UPDATE SET salt = EXCLUDED.salt, password_hash = EXCLUDED.password_hash
         `;
+    }
+
+    async deleteCredential(username: string): Promise<void> {
+        await this.sql`DELETE FROM mqtt_credentials WHERE username = ${username}`;
     }
 }

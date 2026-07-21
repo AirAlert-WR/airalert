@@ -1,6 +1,5 @@
 import JSZip from "jszip";
 import type { ControllerConfig } from "@airalert/shared";
-import type { DeviceMqttInfo } from "./ports.ts";
 
 /** Serialize a TOML scalar value. */
 function tomlValue(value: string | number | boolean): string {
@@ -23,40 +22,22 @@ function encodeToml(sections: Record<string, Record<string, string | number | bo
 }
 
 /**
- * Build the `config.toml` a controller uses to reach the broker (the shared
- * ControllerConfig shape). In the simple username/password path no certificates
- * are needed; the cert paths are still written with conventional defaults.
+ * Package a per-session device config archive: a `config.toml` (the shared
+ * ControllerConfig shape) plus any extra files (e.g. certificates for the AWS
+ * platform). Platform provisioners build the `mqtt` section; the controller
+ * reads the result identically regardless of platform.
  */
-export function buildDeviceConfigToml(
-    controllerId: string,
-    username: string,
-    password: string,
-    device: DeviceMqttInfo,
-): string {
-    const config: ControllerConfig = {
-        mqtt: {
-            username,
-            password,
-            path_RootCA: "certs/rootCA.pem",
-            path_Certificate: "certs/certificate.pem.crt",
-            path_PrivateKey: "certs/private.pem.key",
-            use_tls: device.useTls,
-            host: device.host,
-            port: device.port,
-            id: controllerId,
-        },
-    };
-    return encodeToml(config as unknown as Record<string, Record<string, string | number | boolean>>);
-}
-
-/** Package the per-session device config into a downloadable ZIP archive. */
-export async function buildConfigArchive(
-    controllerId: string,
-    username: string,
-    password: string,
-    device: DeviceMqttInfo,
+export function buildConfigArchive(
+    mqtt: ControllerConfig["mqtt"],
+    extraFiles: Record<string, string | Uint8Array> = {},
 ): Promise<Uint8Array> {
     const zip = new JSZip();
-    zip.file("config.toml", buildDeviceConfigToml(controllerId, username, password, device));
-    return await zip.generateAsync({ type: "uint8array" });
+    zip.file(
+        "config.toml",
+        encodeToml({ mqtt } as unknown as Record<string, Record<string, string | number | boolean>>),
+    );
+    for (const [path, content] of Object.entries(extraFiles)) {
+        zip.file(path, content);
+    }
+    return zip.generateAsync({ type: "uint8array" });
 }

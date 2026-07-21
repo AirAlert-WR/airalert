@@ -5,7 +5,6 @@
  * SDK appears here.
  */
 export * from "./ports.ts";
-export * from "./credentials.ts";
 export * from "./config_archive.ts";
 
 export * from "./handlers/controllers.ts";

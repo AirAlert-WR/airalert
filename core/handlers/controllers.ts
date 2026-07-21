@@ -5,8 +5,6 @@ import {
     NotFoundError,
 } from "@airalert/shared";
 import type { Services } from "../ports.ts";
-import { newDeviceCredentials } from "../credentials.ts";
-import { buildConfigArchive } from "../config_archive.ts";
 
 /** All registered controller ids. */
 export function getAllControllers(svc: Services): Promise<string[]> {
@@ -21,9 +19,9 @@ export async function getController(svc: Services, id: string): Promise<Controll
 }
 
 /**
- * Register a new controller: generate broker credentials, build + upload its
- * per-session config archive, and persist the record (atomically with the
- * credential in the adapter). `now` is injected for determinism/testability.
+ * Register a new controller: provision its broker access + config archive
+ * (platform-specific), upload the archive, and persist the metadata. `now` is
+ * injected for determinism/testability.
  */
 export async function addController(
     svc: Services,
@@ -31,10 +29,9 @@ export async function addController(
     now: number,
 ): Promise<string> {
     const id = `controller-${now}`;
-    const { password, salt, hash } = await newDeviceCredentials();
 
-    const archive = await buildConfigArchive(id, id, password, svc.deviceMqtt);
-    const configUrl = await svc.objectStore.putConfigArchive(`devices/${id}.zip`, archive);
+    const { configArchive } = await svc.provisioner.provision(id);
+    const configUrl = await svc.objectStore.putConfigArchive(`devices/${id}.zip`, configArchive);
 
     try {
         await svc.datastore.createController({
@@ -42,12 +39,12 @@ export async function addController(
             name: settings.name,
             interval: settings.interval,
             configUrl,
-            credential: { username: id, salt, passwordHash: hash, kind: "controller" },
         });
     } catch (e) {
-        // Roll back the uploaded archive if persistence failed.
+        // Roll back the archive + provisioning if persistence failed.
         await svc.objectStore.deleteObject(`devices/${id}.zip`).catch(() => {});
-        if (e instanceof Error && /(duplicate|exists|unique)/i.test(e.message)) {
+        await svc.provisioner.deprovision(id).catch(() => {});
+        if (e instanceof Error && /(duplicate|exists|unique|conditional)/i.test(e.message)) {
             throw new ConflictError(`Controller '${id}' already exists`);
         }
         throw e;
@@ -65,7 +62,7 @@ export async function modController(
     if (!ok) throw new NotFoundError(`Controller '${id}' not found`);
 }
 
-/** Delete a controller, its config archive and (cascading) its measurements. */
+/** Delete a controller, its config archive, its broker access and measurements. */
 export async function delController(svc: Services, id: string): Promise<void> {
     const existing = await svc.datastore.getController(id);
     if (!existing) throw new NotFoundError(`Controller '${id}' not found`);
@@ -73,5 +70,6 @@ export async function delController(svc: Services, id: string): Promise<void> {
     const key = svc.objectStore.keyFromUrl(existing.configUrl);
     if (key) await svc.objectStore.deleteObject(key).catch(() => {});
 
+    await svc.provisioner.deprovision(id);
     await svc.datastore.deleteController(id);
 }

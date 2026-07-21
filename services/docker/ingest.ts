@@ -5,9 +5,10 @@ import {
     TASK_NAME_SENSOR,
     taskTopic,
 } from "@airalert/shared";
-import { generateSalt, handleMeasurement, hashPassword } from "@airalert/core";
+import { handleMeasurement } from "@airalert/core";
 
 import { mqttConfig } from "./config.ts";
+import { generateSalt, hashPassword } from "./credentials.ts";
 import { PostgresDatastore } from "./adapters/postgres.ts";
 
 /**
