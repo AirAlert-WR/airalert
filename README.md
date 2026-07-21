@@ -27,7 +27,7 @@ airalert/
 │   └── aws/                    #   Lambda entrypoints + DynamoDB/S3/IoT adapters
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
 ├── frontend/                   # web dashboard (Deno + Vite + SolidJS + Kobalte + Corvu)
-└── controller/                 # Raspberry-Pi program (Python)
+└── controller/                 # device targets (rpi = Python/uv) — uniform contract, app+prep+image each
 ```
 
 Three layers keep the design cloud-native and portable: **`core/`** holds the
@@ -71,7 +71,7 @@ MQTT payload and config types are defined **once** as Zod schemas in
 `shared/src`, then generated for the controller:
 
 ```
-shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/src/generated/models.py
+shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/rpi/app/src/generated/models.py
    (Zod, SSOT)          (JSON Schema, language-neutral)          (Pydantic v2 models)
 ```
 

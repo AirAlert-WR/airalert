@@ -44,7 +44,7 @@ const SCHEMAS: Record<string, ZodTypeAny> = {
 // Resolve paths relative to the repo root (this file lives in shared/scripts).
 const REPO_ROOT = new URL("../../", import.meta.url);
 const SCHEMA_OUT = new URL("shared/schema/airalert.schema.json", REPO_ROOT);
-const PY_OUT = new URL("controller/src/generated/models.py", REPO_ROOT);
+const PY_OUT = new URL("controller/rpi/app/src/generated/models.py", REPO_ROOT);
 
 /**
  * Build one JSON Schema document holding every contract type under
@@ -124,7 +124,7 @@ async function writePythonModels(schemaPath: string): Promise<void> {
     await Deno.writeTextFile(PY_OUT, stripRootAlias(py));
 
     // Ensure the generated dir is an importable package.
-    const initPath = new URL("controller/src/generated/__init__.py", REPO_ROOT);
+    const initPath = new URL("controller/rpi/app/src/generated/__init__.py", REPO_ROOT);
     await Deno.writeTextFile(
         initPath,
         '"""Generated models — do not edit. Run `deno task gen:types`."""\n' +

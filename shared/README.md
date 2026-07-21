@@ -34,7 +34,7 @@ deno task gen:types      # from the repo root
 ```
 
 This writes `schema/airalert.schema.json` and
-`../controller/src/generated/models.py`. The Python step needs
+`../controller/rpi/app/src/generated/models.py`. The Python step needs
 `datamodel-code-generator` (`pip install datamodel-code-generator`); the JSON
 Schema step has no external dependency.
 
