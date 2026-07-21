@@ -70,20 +70,24 @@ fn main() {
             run(Command::new("bash").arg(script));
         }
         (Some("esp32"), Some("build")) => {
-            let mut c = cargo(
-                &root,
-                ["build", "-p", "airalert-controller-esp32", "--target", ESP32_TARGET],
-            );
+            // esp32 is excluded from the host workspace (bare-metal target); build
+            // it in-place with the esp linker script.
+            let mut c = Command::new(env!("CARGO"));
+            c.current_dir(root.join("hardware/esp32/app"))
+                .env("RUSTFLAGS", "-C link-arg=-Tlinkall.x")
+                .args(["build", "--target", ESP32_TARGET]);
             if args.iter().any(|a| a == "--release") {
                 c.arg("--release");
             }
             run(&mut c);
         }
         (Some("esp32"), Some("flash")) => {
-            // espflash reads the built ELF; requires the espflash tool + a board.
+            // Flash the built ELF; requires the espflash tool + a connected board.
+            let elf = root.join(format!(
+                "hardware/esp32/app/target/{ESP32_TARGET}/release/airalert-esp32"
+            ));
             let mut c = Command::new("espflash");
-            c.current_dir(root.join("hardware/esp32/app"))
-                .args(["flash", "--release", "--target", ESP32_TARGET]);
+            c.args(["flash", "--monitor", "--chip", "esp32c3"]).arg(elf);
             run(&mut c);
         }
         _ => fail("unknown command"),

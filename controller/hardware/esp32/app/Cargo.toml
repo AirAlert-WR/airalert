@@ -1,0 +1,27 @@
+[package]
+name = "airalert-controller-esp32"
+version = "0.1.0"
+edition = "2021"
+description = "AirAlert IoT controller — ESP32-C3/C6 target (no_std, Embassy)"
+license = "MIT"
+
+[[bin]]
+name = "airalert-esp32"
+path = "src/main.rs"
+
+[dependencies]
+# The shared no_std core — same generated wire types + contract as the Pi target.
+airalert-controller-core = { path = "../../../core" }
+
+esp-hal = { version = "0.23", features = ["esp32c3"] }
+esp-hal-embassy = { version = "0.6", features = ["esp32c3"] }
+esp-alloc = "0.6"
+embassy-executor = { version = "0.7", features = ["task-arena-size-16384"] }
+embassy-time = "0.4"
+esp-println = { version = "0.13", features = ["esp32c3", "log"] }
+esp-backtrace = { version = "0.15", features = ["esp32c3", "panic-handler", "println"] }
+serde-json-core = "0.6"
+
+[profile.release]
+opt-level = "s"
+lto = true
