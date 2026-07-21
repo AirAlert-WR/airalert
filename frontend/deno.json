@@ -1,0 +1,27 @@
+{
+  "//": "AirAlert web dashboard — Deno + Vite + SolidJS + Kobalte + Corvu. Standalone Deno project (its own node_modules for Vite), not a workspace member.",
+  "name": "@airalert/frontend",
+  "nodeModulesDir": "auto",
+  "tasks": {
+    "dev": "deno run -A --node-modules-dir npm:vite",
+    "build": "deno run -A --node-modules-dir npm:vite build",
+    "preview": "deno run -A --node-modules-dir npm:vite preview"
+  },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "solid-js",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"]
+  },
+  "imports": {
+    "@airalert/shared": "../shared/src/mod.ts",
+    "solid-js": "npm:solid-js@^1.9.3",
+    "solid-js/": "npm:/solid-js@^1.9.3/",
+    "@solidjs/router": "npm:@solidjs/router@^0.15.2",
+    "@kobalte/core": "npm:@kobalte/core@^0.13.7",
+    "@kobalte/core/": "npm:/@kobalte/core@^0.13.7/",
+    "corvu/": "npm:/corvu@^0.7.0/",
+    "zod": "npm:zod@^3.23.8",
+    "vite": "npm:vite@^6.0.0",
+    "vite-plugin-solid": "npm:vite-plugin-solid@^2.11.0"
+  }
+}

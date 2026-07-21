@@ -23,10 +23,11 @@ airalert/
 │   ├── ports.ts                #   Datastore·ObjectStore ports the handlers depend on
 │   └── handlers/               #   business logic (controllers, data, ingest)
 ├── services/                   # RUNTIME (Deno): per-platform entrypoints + adapters
-│   └── docker/                 #   Hono API + MQTT ingest + Postgres/MinIO adapters
+│   ├── docker/                 #   Hono API + MQTT ingest + Postgres/MinIO adapters
+│   └── aws/                    #   Lambda entrypoints + DynamoDB/S3/IoT adapters
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
-├── controller/                 # Raspberry-Pi program (Python)
-└── (frontend later)
+├── frontend/                   # web dashboard (Deno + Vite + SolidJS + Kobalte + Corvu)
+└── controller/                 # device targets (rpi = Python/uv) — uniform contract, app+prep+image each
 ```
 
 Three layers keep the design cloud-native and portable: **`core/`** holds the
@@ -38,7 +39,7 @@ and wires the two together. The same handlers run everywhere.
 ## Runtimes
 
 Everything runs on **[Deno](https://deno.com/)** — the `shared/` type package,
-the services, tooling, and (later) the frontend.
+the services, tooling, and the `frontend/` (Vite executes under Deno).
 
 The **one exception** is the Pulumi program at the repo root (`infra/`): Pulumi
 has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)),
@@ -70,7 +71,7 @@ MQTT payload and config types are defined **once** as Zod schemas in
 `shared/src`, then generated for the controller:
 
 ```
-shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/src/generated/models.py
+shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/rpi/app/src/generated/models.py
    (Zod, SSOT)          (JSON Schema, language-neutral)          (Pydantic v2 models)
 ```
 
@@ -102,7 +103,8 @@ pulumi up
 | Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
 | Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
 | AWS reference target: same handlers on Lambda · API GW · DynamoDB · Cognito · IoT Core | ✅ (static) |
-| Raspberry-Pi-OS-Lite image pipeline; frontend off Amplify | 🔜 later |
+| Frontend off Amplify → SolidJS + Vite + Kobalte + Corvu (on Deno), OIDC + shared Zod | ✅ |
+| Raspberry-Pi-OS-Lite image pipeline; Azure target | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack
 (`pulumi up`) is exercised on a host with Docker.
