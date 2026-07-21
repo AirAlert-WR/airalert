@@ -18,7 +18,7 @@ Pulumi.*.yaml.bak
 .env.*
 !.env.example
 
-# Build output
+# Build output (e.g. dist/aws/* Lambda bundles from `deno task build:aws`)
 dist/
 build/
 

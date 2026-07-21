@@ -12,7 +12,10 @@ on **Bun** (Pulumi has no official Deno runtime) and its `package.json` /
 
 - **`platforms/docker`** — self-hosted: PostgreSQL, MinIO, EMQX, FusionAuth, and
   the api/ingest containers on one Docker network. *(implemented)*
-- **`platforms/aws`**, **`platforms/azure`** — native components. *(planned)*
+- **`platforms/aws`** — DynamoDB, S3, Cognito, IoT Core, and the api/ingest
+  Lambdas behind API Gateway. Bundle the Lambdas first: `deno task build:aws`.
+  *(implemented — statically verified; deploy needs an AWS account)*
+- **`platforms/azure`** — native components. *(planned)*
 
 `index.ts` selects the target from `pulumi config get airalert:platform`
 (default `docker`), composes its components, merges each one's environment

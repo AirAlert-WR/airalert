@@ -45,10 +45,12 @@ function json(statusCode: number, body: unknown): APIGatewayProxyResult {
 export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> {
     try {
         const method = event.httpMethod;
-        const route = event.resource || event.path;
-        const id = event.pathParameters?.id;
+        // Path-based routing (works behind an API Gateway {proxy+} integration).
+        const segments = (event.path || "/").split("/").filter(Boolean);
+        const [top, sub] = segments;
+        const id = top === "controllers" ? sub : undefined;
 
-        if (route === "/controllers") {
+        if (top === "controllers" && !id) {
             if (method === "GET") return json(200, await getAllControllers(svc));
             if (method === "POST") {
                 const settings = parseWithSchema(
@@ -59,7 +61,7 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
                 return json(201, { message: "Successfully added new controller", id: newId });
             }
         }
-        if (route === "/controllers/{id}" && id) {
+        if (top === "controllers" && id) {
             if (method === "GET") return json(200, await getController(svc, id));
             if (method === "PUT") {
                 const settings = parseWithSchema(
@@ -74,8 +76,10 @@ export async function handler(event: APIGatewayProxyEvent): Promise<APIGatewayPr
                 return json(200, { message: `Successfully deleted controller ${id}` });
             }
         }
-        if (route === "/data/guiding" && method === "GET") return json(200, getDataGuiding());
-        if (route === "/data/forTime" && method === "GET") {
+        if (top === "data" && sub === "guiding" && method === "GET") {
+            return json(200, getDataGuiding());
+        }
+        if (top === "data" && sub === "forTime" && method === "GET") {
             const untilTimeStamp = event.queryStringParameters?.untilTimeStamp;
             const segments = event.queryStringParameters?.segments;
             if (!untilTimeStamp || !segments) {

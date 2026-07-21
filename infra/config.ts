@@ -47,4 +47,7 @@ export const cfg = {
 
     // Public base URL used to build device config download links.
     s3PublicEndpoint: c.get("s3PublicEndpoint") ?? "http://localhost:9000",
+
+    // --- AWS platform ---
+    awsRegion: c.get("awsRegion") ?? "eu-central-1",
 };

@@ -53,7 +53,7 @@ The controller runs on **Python 3.11+**.
 `infra/platforms/` implements them with that platform's native services. Select
 the target with `pulumi config set airalert:platform <name>`.
 
-| Component | docker (self-hosted) | aws *(planned)* | azure *(planned)* |
+| Component | docker (self-hosted) | aws | azure *(planned)* |
 |-----------|----------------------|-----------------|-------------------|
 | Auth (OIDC) | FusionAuth | Cognito | Entra ID |
 | MQTT broker | EMQX | IoT Core | IoT Hub |
@@ -88,7 +88,7 @@ not kept as static files.
 bun install
 pulumi login --local          # self-managed state
 pulumi stack init dev
-pulumi config set airalert:platform docker   # default; aws/azure planned
+pulumi config set airalert:platform docker   # or 'aws' (run `deno task build:aws` first); azure planned
 pulumi up
 ```
 
@@ -101,7 +101,7 @@ pulumi up
 | Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
 | Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
 | Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
-| AWS reference target (Lambda · API GW · DynamoDB · Cognito · IoT Core) | 🔜 |
+| AWS reference target: same handlers on Lambda · API GW · DynamoDB · Cognito · IoT Core | ✅ (static) |
 | Raspberry-Pi-OS-Lite image pipeline; frontend off Amplify | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack

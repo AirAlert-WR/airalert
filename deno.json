@@ -30,6 +30,7 @@
   },
   "tasks": {
     "gen:types": "deno run -A shared/scripts/generate.ts",
+    "build:aws": "deno run -A services/aws/build.ts",
     "check": "deno check core/mod.ts services/docker/api.ts services/docker/ingest.ts",
     "test": "deno test -A core",
     "api": "deno run -A --watch services/docker/api.ts",
