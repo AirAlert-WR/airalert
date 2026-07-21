@@ -1,81 +1,256 @@
 //! AirAlert IoT controller — ESP32-C3/C6 target (no_std, Embassy).
 //!
 //! Bare-metal firmware sharing the exact same `airalert-controller-core` as the
-//! Raspberry Pi target: the generated MQTT wire types, the registration
-//! contract, and the sensor abstraction. This is the payoff of the all-Rust
-//! controller — one core, two very different runtimes.
+//! Raspberry Pi target (generated wire types, MQTT contract, sensor abstraction).
+//! One core, two runtimes.
 //!
-//! Runtime: `esp-hal` + Embassy on RISC-V (native upstream Rust,
-//! `riscv32imc-unknown-none-elf` — no vendor toolchain fork). `core` needs
-//! `alloc`, provided here by `esp-alloc`.
+//! Runtime: `esp-hal` + Embassy on RISC-V (`riscv32imc-unknown-none-elf`, native
+//! upstream Rust — no vendor toolchain fork). Wi-Fi via `esp-wifi` + `embassy-net`,
+//! MQTT via `rust-mqtt`. The device id is derived from the eFuse MAC (inherently
+//! stable + unique, no flash writes). Wi-Fi/broker settings are compile-time
+//! (see `config.rs`) since the device needs Wi-Fi before it has a network.
 //!
-//! Status: the device loop is wired (announce + periodic measurement, built and
-//! serialized via `core`). Wi-Fi (esp-wifi) + MQTT (embassy-net + rust-mqtt) and
-//! a persisted device id (NVS flash) are the next step; until then the id is a
-//! build-time stub and payloads are logged over the serial console.
+//! Registration model, identical to the Pi: announce on connect, retained
+//! online/offline status (offline via the MQTT last will), subscribe to the task
+//! topic, publish measurements on `<id>/sensor`.
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
+mod config;
+
 use alloc::boxed::Box;
+use alloc::format;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
-use airalert_controller_core::contract;
-use airalert_controller_core::models::DataAirQuality;
+use airalert_controller_core::contract::{
+    self, DEVICE_OFFLINE, DEVICE_ONLINE, REGISTRATION_TOPIC, TASK_SENSOR,
+};
+use airalert_controller_core::models::{DataAirQuality, TaskCommand};
 use airalert_controller_core::sensor::{self, MockSensor, Sensor};
 use embassy_executor::Spawner;
+use embassy_futures::select::{select, Either};
+use embassy_net::dns::DnsQueryType;
+use embassy_net::tcp::TcpSocket;
+use embassy_net::{IpEndpoint, Runner, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_backtrace as _;
+use esp_hal::efuse::Efuse;
+use esp_hal::rng::Rng;
 use esp_hal::timer::systimer::SystemTimer;
+use esp_hal::timer::timg::TimerGroup;
+use esp_wifi::wifi::{
+    ClientConfiguration, Configuration, WifiController, WifiDevice, WifiEvent, WifiStaDevice,
+    WifiState,
+};
+use rust_mqtt::client::client::MqttClient;
+use rust_mqtt::client::client_config::{ClientConfig, MqttVersion};
+use rust_mqtt::packet::v5::publish_packet::QualityOfService;
+use rust_mqtt::utils::rng_generator::CountingRng;
 
 /// Controller target reported in the registration announce.
 const TARGET: &str = "esp32";
 /// Measurement interval until the cloud-assigned slot interval is wired in.
-const MEASURE_INTERVAL: Duration = Duration::from_secs(10);
+const MEASURE_INTERVAL: Duration = Duration::from_secs(15);
+
+macro_rules! mk_static {
+    ($t:ty, $val:expr) => {{
+        static STATIC_CELL: static_cell::StaticCell<$t> = static_cell::StaticCell::new();
+        STATIC_CELL.uninit().write($val)
+    }};
+}
 
 #[esp_hal_embassy::main]
-async fn main(_spawner: Spawner) {
+async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(esp_hal::Config::default());
     esp_alloc::heap_allocator!(72 * 1024);
+
+    // Stable, unique device id from the eFuse MAC — no persistence needed.
+    let mac = Efuse::read_base_mac_address();
+    let device_id = format!(
+        "air-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]
+    );
+
+    // Wi-Fi + network stack.
+    let timg0 = TimerGroup::new(peripherals.TIMG0);
+    let mut rng = Rng::new(peripherals.RNG);
+    let wifi_ctrl = &*mk_static!(
+        esp_wifi::EspWifiController<'static>,
+        esp_wifi::init(timg0.timer0, rng, peripherals.RADIO_CLK).unwrap()
+    );
+    let (device, controller) =
+        esp_wifi::wifi::new_with_mode(wifi_ctrl, peripherals.WIFI, WifiStaDevice).unwrap();
+
     let systimer = SystemTimer::new(peripherals.SYSTIMER);
     esp_hal_embassy::init(systimer.alarm0);
 
-    // TODO: read a stable id from NVS flash (self-assign + persist on first boot).
-    let device_id = "air-esp32-0001";
+    let seed = ((rng.random() as u64) << 32) | rng.random() as u64;
+    let (stack, runner) = embassy_net::new(
+        device,
+        embassy_net::Config::dhcpv4(Default::default()),
+        mk_static!(StackResources<4>, StackResources::new()),
+        seed,
+    );
+    spawner.spawn(connection(controller)).ok();
+    spawner.spawn(net_task(runner)).ok();
 
-    // Announce ourselves (built from the shared contract, serialized no_std).
-    let announce = contract::announce(device_id, TARGET);
-    let mut buf = [0u8; 128];
-    if let Ok(n) = serde_json_core::to_slice(&announce, &mut buf) {
-        esp_println::println!(
-            "announce [{}]: {}",
-            contract::REGISTRATION_TOPIC,
-            core::str::from_utf8(&buf[..n]).unwrap_or("?")
-        );
-    }
-
-    let mut sensors: Vec<Box<dyn Sensor>> = vec![Box::new(MockSensor)];
-    let sensor_topic = contract::sensor_topic(device_id);
-
+    // Wait for the link + DHCP lease.
     loop {
-        let readings = sensor::measure_all(&mut sensors);
-        let daq = DataAirQuality {
-            pm2_5: *readings.get("pm2_5").unwrap_or(&0.0),
-            pm10: *readings.get("pm10").unwrap_or(&0.0),
-            co2: *readings.get("co2").unwrap_or(&0.0),
-            temperature: *readings.get("temperature").unwrap_or(&0.0),
-            humidity: *readings.get("humidity").unwrap_or(&0.0),
-        };
-        let mut mbuf = [0u8; 256];
-        if let Ok(n) = serde_json_core::to_slice(&daq, &mut mbuf) {
-            esp_println::println!(
-                "sensor [{}]: {}",
-                sensor_topic,
-                core::str::from_utf8(&mbuf[..n]).unwrap_or("?")
-            );
+        if stack.is_link_up() && stack.config_v4().is_some() {
+            break;
         }
-        Timer::after(MEASURE_INTERVAL).await;
+        Timer::after(Duration::from_millis(500)).await;
     }
+    esp_println::println!("net up, device {device_id}");
+
+    let status_topic = contract::status_topic(&device_id);
+    let task_topic = contract::task_topic(&device_id);
+    let sensor_topic = contract::sensor_topic(&device_id);
+    let mut sensors: Vec<Box<dyn Sensor>> = vec![Box::new(MockSensor)];
+
+    // Reconnect loop: a dropped broker connection restarts the whole session.
+    loop {
+        if let Err(e) = session(
+            stack,
+            &device_id,
+            &status_topic,
+            &task_topic,
+            &sensor_topic,
+            &mut sensors,
+        )
+        .await
+        {
+            esp_println::println!("mqtt session ended ({e:?}); retrying");
+            Timer::after(Duration::from_secs(5)).await;
+        }
+    }
+}
+
+/// One full MQTT session: connect, announce, then serve measurements/tasks.
+async fn session(
+    stack: embassy_net::Stack<'_>,
+    device_id: &str,
+    status_topic: &str,
+    task_topic: &str,
+    sensor_topic: &str,
+    sensors: &mut [Box<dyn Sensor>],
+) -> Result<(), rust_mqtt::packet::v5::reason_codes::ReasonCode> {
+    use rust_mqtt::packet::v5::reason_codes::ReasonCode;
+
+    // Resolve the broker and open a TCP socket.
+    let addrs = stack
+        .dns_query(config::BROKER_HOST, DnsQueryType::A)
+        .await
+        .map_err(|_| ReasonCode::NetworkError)?;
+    let addr = *addrs.first().ok_or(ReasonCode::NetworkError)?;
+
+    let mut rx = [0u8; 1536];
+    let mut tx = [0u8; 1536];
+    let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
+    socket
+        .connect(IpEndpoint::new(addr, config::BROKER_PORT))
+        .await
+        .map_err(|_| ReasonCode::NetworkError)?;
+
+    // MQTT client. The last will marks us offline (retained) if we drop.
+    let mut cfg = ClientConfig::<5, CountingRng>::new(MqttVersion::MQTTv5, CountingRng(20000));
+    cfg.add_client_id(device_id);
+    cfg.add_username(config::MQTT_USERNAME);
+    cfg.add_password(config::MQTT_PASSWORD);
+    cfg.add_will(status_topic, DEVICE_OFFLINE.as_bytes(), true);
+    cfg.max_packet_size = 512;
+    let mut rb = [0u8; 1024];
+    let mut wb = [0u8; 1024];
+    let mut client = MqttClient::new(socket, &mut wb, 1024, &mut rb, 1024, cfg);
+    client.connect_to_broker().await?;
+
+    // Announce + retained online status, then subscribe to our task topic.
+    let mut abuf = [0u8; 128];
+    if let Ok(n) = serde_json_core::to_slice(&contract::announce(device_id, TARGET), &mut abuf) {
+        client
+            .send_message(REGISTRATION_TOPIC, &abuf[..n], QualityOfService::QoS1, false)
+            .await?;
+    }
+    client
+        .send_message(status_topic, DEVICE_ONLINE.as_bytes(), QualityOfService::QoS1, true)
+        .await?;
+    client.subscribe_to_topic(task_topic).await?;
+    esp_println::println!("registered {device_id}");
+
+    // Publish an initial measurement, then serve tasks / periodic measurements.
+    publish_measurement(&mut client, sensor_topic, sensors).await?;
+    loop {
+        match select(Timer::after(MEASURE_INTERVAL), client.receive_message()).await {
+            Either::First(()) => {
+                publish_measurement(&mut client, sensor_topic, sensors).await?;
+            }
+            Either::Second(msg) => {
+                let (topic, payload) = msg?;
+                if topic == task_topic {
+                    if let Ok((cmd, _)) = serde_json_core::from_slice::<TaskCommand>(payload) {
+                        if cmd.name == TASK_SENSOR {
+                            publish_measurement(&mut client, sensor_topic, sensors).await?;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Measure once and publish the flattened readings on `<id>/sensor`.
+async fn publish_measurement<T, const N: usize>(
+    client: &mut MqttClient<'_, T, N, CountingRng>,
+    sensor_topic: &str,
+    sensors: &mut [Box<dyn Sensor>],
+) -> Result<(), rust_mqtt::packet::v5::reason_codes::ReasonCode>
+where
+    T: embedded_io_async::Read + embedded_io_async::Write,
+{
+    let readings = sensor::measure_all(sensors);
+    let daq = DataAirQuality {
+        pm2_5: *readings.get("pm2_5").unwrap_or(&0.0),
+        pm10: *readings.get("pm10").unwrap_or(&0.0),
+        co2: *readings.get("co2").unwrap_or(&0.0),
+        temperature: *readings.get("temperature").unwrap_or(&0.0),
+        humidity: *readings.get("humidity").unwrap_or(&0.0),
+    };
+    let mut buf = [0u8; 256];
+    if let Ok(n) = serde_json_core::to_slice(&daq, &mut buf) {
+        client
+            .send_message(sensor_topic, &buf[..n], QualityOfService::QoS1, false)
+            .await?;
+    }
+    Ok(())
+}
+
+#[embassy_executor::task]
+async fn connection(mut controller: WifiController<'static>) {
+    loop {
+        if esp_wifi::wifi::wifi_state() == WifiState::StaConnected {
+            controller.wait_for_event(WifiEvent::StaDisconnected).await;
+            Timer::after(Duration::from_millis(5000)).await;
+        }
+        if !matches!(controller.is_started(), Ok(true)) {
+            let client_config = Configuration::Client(ClientConfiguration {
+                ssid: config::WIFI_SSID.try_into().unwrap(),
+                password: config::WIFI_PASSWORD.try_into().unwrap(),
+                ..Default::default()
+            });
+            controller.set_configuration(&client_config).unwrap();
+            controller.start_async().await.unwrap();
+        }
+        if let Err(_e) = controller.connect_async().await {
+            Timer::after(Duration::from_millis(5000)).await;
+        }
+    }
+}
+
+#[embassy_executor::task]
+async fn net_task(mut runner: Runner<'static, WifiDevice<'static, WifiStaDevice>>) {
+    runner.run().await
 }

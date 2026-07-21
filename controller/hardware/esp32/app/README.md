@@ -20,10 +20,27 @@ cargo xtask esp32 flash               # espflash the ELF to a connected board
 # or: nix run .#esp32-build
 ```
 
+## Uplink
+
+Full registration-model uplink is wired:
+
+- **Wi-Fi** via `esp-wifi` + `embassy-net` (STA, DHCP, DNS). Credentials are
+  compile-time (`config.rs`) — the device needs Wi-Fi before it has a network.
+- **MQTT** via `rust-mqtt`: connect with the device id as client id and the
+  shared registration credential, announce on `registration`, retained
+  online/offline status (offline via the MQTT last will), subscribe to
+  `<id>/task`, publish measurements on `<id>/sensor`. A dropped connection
+  restarts the session.
+- **Device id** from the **eFuse MAC** — inherently stable and unique, so no NVS
+  flash writes are needed (`air-<mac>`).
+
+```bash
+WIFI_SSID=… WIFI_PASSWORD=… BROKER_HOST=cloud.local \
+  cargo xtask esp32 build --release
+```
+
 ## Status
 
-Wired: the device loop — announce + periodic measurement, built and serialized
-through `core`, logged over the serial console. **Next:** Wi-Fi (`esp-wifi`) +
-MQTT (`embassy-net` + `rust-mqtt`) for the real uplink, and a device id persisted
-in NVS flash (self-assign on first boot). The mock sensor runs today; real esp-hal
-I2C/UART drivers implement the same `core::sensor::Sensor` trait as the Pi ones.
+The mock sensor runs today; real esp-hal I2C/UART sensor drivers (SCD41, SDS011)
+implementing the same `core::sensor::Sensor` trait as the Pi ones are the next
+step, along with a TLS broker option.
