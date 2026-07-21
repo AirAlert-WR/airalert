@@ -66,7 +66,10 @@ macro_rules! mk_static {
 #[esp_hal_embassy::main]
 async fn main(spawner: Spawner) {
     let peripherals = esp_hal::init(esp_hal::Config::default());
+    #[cfg(not(feature = "tls"))]
     esp_alloc::heap_allocator!(72 * 1024);
+    #[cfg(feature = "tls")]
+    esp_alloc::heap_allocator!(110 * 1024); // headroom for the TLS record buffers
 
     // Stable, unique device id from the eFuse MAC — no persistence needed.
     let mac = Efuse::read_base_mac_address();
@@ -129,6 +132,7 @@ async fn main(spawner: Spawner) {
     loop {
         if let Err(e) = session(
             stack,
+            rng,
             &device_id,
             &status_topic,
             &task_topic,
@@ -143,9 +147,10 @@ async fn main(spawner: Spawner) {
     }
 }
 
-/// One full MQTT session: connect, announce, then serve measurements/tasks.
+/// One full MQTT session: connect the transport (plaintext or TLS), then serve.
 async fn session(
     stack: embassy_net::Stack<'_>,
+    rng: Rng,
     device_id: &str,
     status_topic: &str,
     task_topic: &str,
@@ -153,6 +158,7 @@ async fn session(
     sensors: &mut [Box<dyn Sensor>],
 ) -> Result<(), rust_mqtt::packet::v5::reason_codes::ReasonCode> {
     use rust_mqtt::packet::v5::reason_codes::ReasonCode;
+    let _ = rng; // used only with the `tls` feature
 
     // Resolve the broker and open a TCP socket.
     let addrs = stack
@@ -169,18 +175,55 @@ async fn session(
         .await
         .map_err(|_| ReasonCode::NetworkError)?;
 
-    // MQTT client. The last will marks us offline (retained) if we drop.
+    // MQTT client config. The last will marks us offline (retained) if we drop.
     let mut cfg = ClientConfig::<5, CountingRng>::new(MqttVersion::MQTTv5, CountingRng(20000));
     cfg.add_client_id(device_id);
     cfg.add_username(config::MQTT_USERNAME);
     cfg.add_password(config::MQTT_PASSWORD);
     cfg.add_will(status_topic, DEVICE_OFFLINE.as_bytes(), true);
     cfg.max_packet_size = 512;
+
     let mut rb = [0u8; 1024];
     let mut wb = [0u8; 1024];
-    let mut client = MqttClient::new(socket, &mut wb, 1024, &mut rb, 1024, cfg);
-    client.connect_to_broker().await?;
 
+    #[cfg(not(feature = "tls"))]
+    {
+        let mut client = MqttClient::new(socket, &mut wb, 1024, &mut rb, 1024, cfg);
+        client.connect_to_broker().await?;
+        serve(&mut client, device_id, status_topic, task_topic, sensor_topic, sensors).await
+    }
+    #[cfg(feature = "tls")]
+    {
+        use embedded_tls::{Aes128GcmSha256, NoVerify, TlsConfig, TlsConnection, TlsContext};
+        // Record buffers are large; keep them off the stack.
+        let mut read_rec = Box::new([0u8; 16384]);
+        let mut write_rec = Box::new([0u8; 16384]);
+        let tls_config = TlsConfig::new().with_server_name(config::BROKER_HOST);
+        let mut tls: TlsConnection<_, Aes128GcmSha256> =
+            TlsConnection::new(socket, read_rec.as_mut_slice(), write_rec.as_mut_slice());
+        let mut tls_rng = TlsRng(rng);
+        tls.open::<TlsRng, NoVerify>(TlsContext::new(&tls_config, &mut tls_rng))
+            .await
+            .map_err(|_| ReasonCode::NetworkError)?;
+        let mut client = MqttClient::new(tls, &mut wb, 1024, &mut rb, 1024, cfg);
+        client.connect_to_broker().await?;
+        serve(&mut client, device_id, status_topic, task_topic, sensor_topic, sensors).await
+    }
+}
+
+/// Announce, then serve tasks / periodic measurements over an established client.
+/// Generic over the transport (plaintext TCP or TLS).
+async fn serve<T, const N: usize>(
+    client: &mut MqttClient<'_, T, N, CountingRng>,
+    device_id: &str,
+    status_topic: &str,
+    task_topic: &str,
+    sensor_topic: &str,
+    sensors: &mut [Box<dyn Sensor>],
+) -> Result<(), rust_mqtt::packet::v5::reason_codes::ReasonCode>
+where
+    T: embedded_io_async::Read + embedded_io_async::Write,
+{
     // Announce + retained online status, then subscribe to our task topic.
     let mut abuf = [0u8; 128];
     if let Ok(n) = serde_json_core::to_slice(&contract::announce(device_id, TARGET), &mut abuf) {
@@ -194,19 +237,18 @@ async fn session(
     client.subscribe_to_topic(task_topic).await?;
     esp_println::println!("registered {device_id}");
 
-    // Publish an initial measurement, then serve tasks / periodic measurements.
-    publish_measurement(&mut client, sensor_topic, sensors).await?;
+    publish_measurement(client, sensor_topic, sensors).await?;
     loop {
         match select(Timer::after(MEASURE_INTERVAL), client.receive_message()).await {
             Either::First(()) => {
-                publish_measurement(&mut client, sensor_topic, sensors).await?;
+                publish_measurement(client, sensor_topic, sensors).await?;
             }
             Either::Second(msg) => {
                 let (topic, payload) = msg?;
                 if topic == task_topic {
                     if let Ok((cmd, _)) = serde_json_core::from_slice::<TaskCommand>(payload) {
                         if cmd.name == TASK_SENSOR {
-                            publish_measurement(&mut client, sensor_topic, sensors).await?;
+                            publish_measurement(client, sensor_topic, sensors).await?;
                         }
                     }
                 }
@@ -214,6 +256,28 @@ async fn session(
         }
     }
 }
+
+/// The esp32 hardware RNG is a true RNG while the radio is active, so treating
+/// it as `CryptoRng` (required by embedded-tls) is valid here.
+#[cfg(feature = "tls")]
+struct TlsRng(Rng);
+#[cfg(feature = "tls")]
+impl rand_core::RngCore for TlsRng {
+    fn next_u32(&mut self) -> u32 {
+        self.0.next_u32()
+    }
+    fn next_u64(&mut self) -> u64 {
+        self.0.next_u64()
+    }
+    fn fill_bytes(&mut self, dest: &mut [u8]) {
+        self.0.fill_bytes(dest)
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand_core::Error> {
+        self.0.try_fill_bytes(dest)
+    }
+}
+#[cfg(feature = "tls")]
+impl rand_core::CryptoRng for TlsRng {}
 
 /// Measure once and publish the flattened readings on `<id>/sensor`.
 async fn publish_measurement<T, const N: usize>(

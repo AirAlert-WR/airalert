@@ -22,10 +22,13 @@ macro_rules! env_or {
 pub const WIFI_SSID: &str = env_or!("WIFI_SSID", "airalert");
 pub const WIFI_PASSWORD: &str = env_or!("WIFI_PASSWORD", "airalert");
 
-/// Broker host (name resolved via DNS). Port defaults to 1883 (plaintext MQTT);
-/// change here for a TLS/custom port until it is wired to an env var.
+/// Broker host (name resolved via DNS). Port defaults to 1883 (plaintext) or
+/// 8883 with the `tls` feature.
 pub const BROKER_HOST: &str = env_or!("BROKER_HOST", "airalert.local");
+#[cfg(not(feature = "tls"))]
 pub const BROKER_PORT: u16 = 1883;
+#[cfg(feature = "tls")]
+pub const BROKER_PORT: u16 = 8883;
 
 /// Shared registration credential (same as the Pi's broker bootstrap).
 pub const MQTT_USERNAME: &str = env_or!("MQTT_USERNAME", "airalert-device");

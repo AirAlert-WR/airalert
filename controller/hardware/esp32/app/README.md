@@ -54,7 +54,21 @@ cargo xtask esp32 build --release        # mock
 
 Adjust the pins in `sensors.rs` for your board.
 
+## TLS
+
+The `tls` feature connects to the broker over TLS 1.3 (`embedded-tls`, no_std)
+on port 8883:
+
+```bash
+cargo xtask esp32 build --release --tls          # TLS
+cargo xtask esp32 build --release --tls --hw     # TLS + real sensors
+```
+
+The esp32 hardware RNG (a true RNG while the radio is active) drives the
+handshake. Server-certificate verification is currently `NoVerify` (embedded-tls
+lacks a no_std cert-chain verifier) — treat it as encryption without
+authentication until a pinned CA is added.
+
 ## Next
 
-A TLS broker option and a Wi-Fi provisioning portal (instead of compile-time
-credentials).
+A Wi-Fi provisioning portal (instead of compile-time credentials).

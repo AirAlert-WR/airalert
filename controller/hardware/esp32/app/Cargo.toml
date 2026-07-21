@@ -32,8 +32,14 @@ static_cell = "2"
 # SDS011 over UART). Off by default so the firmware builds with the mock sensor.
 scd4x = { version = "0.3", features = ["scd41"], optional = true }
 
+# TLS to the broker — only with the `tls` feature (no_std TLS 1.3 over the TCP
+# socket). Off by default (plaintext MQTT on 1883).
+embedded-tls = { version = "0.17", default-features = false, optional = true }
+rand_core = { version = "0.6", optional = true }
+
 [features]
 esp32-sensors = ["dep:scd4x"]
+tls = ["dep:embedded-tls", "dep:rand_core"]
 
 [profile.release]
 opt-level = "s"

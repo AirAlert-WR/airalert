@@ -9,7 +9,7 @@
 //!   cargo xtask rpi   selftest            # one local measurement cycle
 //!   cargo xtask rpi   build [--release] [--hw]   # --hw = real sensors (rpi feature)
 //!   cargo xtask rpi   image               # build the Buildroot SD image
-//!   cargo xtask esp32 build [--release] [--hw]   # --hw = real sensors (SCD41/SDS011)
+//!   cargo xtask esp32 build [--release] [--hw] [--tls]   # --hw = real sensors, --tls = TLS broker
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
 //! Bare `cargo xtask` is wired via controller/.cargo/config.toml.
@@ -79,8 +79,15 @@ fn main() {
             if args.iter().any(|a| a == "--release") {
                 c.arg("--release");
             }
+            let mut feats: Vec<&str> = Vec::new();
             if args.iter().any(|a| a == "--hw") {
-                c.args(["--features", "esp32-sensors"]);
+                feats.push("esp32-sensors");
+            }
+            if args.iter().any(|a| a == "--tls") {
+                feats.push("tls");
+            }
+            if !feats.is_empty() {
+                c.args(["--features", &feats.join(",")]);
             }
             run(&mut c);
         }
