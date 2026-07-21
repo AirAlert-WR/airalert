@@ -19,6 +19,8 @@
 extern crate alloc;
 
 mod config;
+#[cfg(feature = "provisioning")]
+mod provisioning;
 #[cfg(feature = "esp32-sensors")]
 mod sensors;
 
@@ -78,6 +80,29 @@ async fn main(spawner: Spawner) {
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]
     );
 
+    // Wi-Fi credentials: compile-time by default; with `provisioning` they come
+    // from flash, falling back to a SoftAP setup portal when the flash is blank.
+    #[cfg(not(feature = "provisioning"))]
+    run_station(spawner, peripherals, device_id, config::WIFI_SSID, config::WIFI_PASSWORD).await;
+    #[cfg(feature = "provisioning")]
+    {
+        let mut flash = esp_storage::FlashStorage::new();
+        match provisioning::read_credentials(&mut flash) {
+            Some((ssid, psk)) => run_station(spawner, peripherals, device_id, ssid, psk).await,
+            None => provisioning::run_portal(spawner, peripherals, flash).await,
+        }
+    }
+}
+
+/// Run the controller in station mode with the given Wi-Fi credentials.
+/// Never returns (ends in the reconnect loop).
+async fn run_station(
+    spawner: Spawner,
+    peripherals: esp_hal::peripherals::Peripherals,
+    device_id: alloc::string::String,
+    ssid: &'static str,
+    psk: &'static str,
+) -> ! {
     // Wi-Fi + network stack.
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     let mut rng = Rng::new(peripherals.RNG);
@@ -98,7 +123,7 @@ async fn main(spawner: Spawner) {
         mk_static!(StackResources<4>, StackResources::new()),
         seed,
     );
-    spawner.spawn(connection(controller)).ok();
+    spawner.spawn(connection(controller, ssid, psk)).ok();
     spawner.spawn(net_task(runner)).ok();
 
     // Wait for the link + DHCP lease.
@@ -306,7 +331,7 @@ where
 }
 
 #[embassy_executor::task]
-async fn connection(mut controller: WifiController<'static>) {
+async fn connection(mut controller: WifiController<'static>, ssid: &'static str, psk: &'static str) {
     loop {
         if esp_wifi::wifi::wifi_state() == WifiState::StaConnected {
             controller.wait_for_event(WifiEvent::StaDisconnected).await;
@@ -314,8 +339,8 @@ async fn connection(mut controller: WifiController<'static>) {
         }
         if !matches!(controller.is_started(), Ok(true)) {
             let client_config = Configuration::Client(ClientConfiguration {
-                ssid: config::WIFI_SSID.try_into().unwrap(),
-                password: config::WIFI_PASSWORD.try_into().unwrap(),
+                ssid: ssid.try_into().unwrap(),
+                password: psk.try_into().unwrap(),
                 ..Default::default()
             });
             controller.set_configuration(&client_config).unwrap();

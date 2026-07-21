@@ -69,6 +69,28 @@ handshake. Server-certificate verification is currently `NoVerify` (embedded-tls
 lacks a no_std cert-chain verifier) — treat it as encryption without
 authentication until a pinned CA is added.
 
-## Next
+## Provisioning
 
-A Wi-Fi provisioning portal (instead of compile-time credentials).
+By default Wi-Fi credentials are compile-time (`config.rs`). The `provisioning`
+feature instead reads them from a **flash region** (`esp-storage`); when that is
+blank the firmware brings up a **SoftAP setup portal** ("airalert-setup"), serves
+a small form at `http://192.168.4.1/`, stores the submitted credentials and
+reboots into station mode:
+
+```bash
+cargo xtask esp32 build --release --provision
+```
+
+`CREDS_OFFSET` in `provisioning.rs` must point to a free flash region per the
+device's partition table. The portal is intentionally minimal (open AP, no
+URL-decoding/captive redirect) — enough for a one-off local setup.
+
+## Feature matrix
+
+| Feature | Effect |
+|---------|--------|
+| `esp32-sensors` | real SCD41 (I2C) + SDS011 (UART) instead of the mock |
+| `tls` | TLS 1.3 to the broker (port 8883) |
+| `provisioning` | flash-stored credentials + SoftAP setup portal |
+
+All compose (`--hw --tls --provision`).

@@ -37,9 +37,15 @@ scd4x = { version = "0.3", features = ["scd41"], optional = true }
 embedded-tls = { version = "0.17", default-features = false, optional = true }
 rand_core = { version = "0.6", optional = true }
 
+# Wi-Fi provisioning — only with the `provisioning` feature: credentials are read
+# from flash (esp-storage), with a SoftAP setup portal when the flash is blank.
+esp-storage = { version = "0.4", features = ["esp32c3"], optional = true }
+embedded-storage = { version = "0.3", optional = true }
+
 [features]
 esp32-sensors = ["dep:scd4x"]
 tls = ["dep:embedded-tls", "dep:rand_core"]
+provisioning = ["dep:esp-storage", "dep:embedded-storage"]
 
 [profile.release]
 opt-level = "s"

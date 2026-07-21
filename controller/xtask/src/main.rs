@@ -9,7 +9,8 @@
 //!   cargo xtask rpi   selftest            # one local measurement cycle
 //!   cargo xtask rpi   build [--release] [--hw]   # --hw = real sensors (rpi feature)
 //!   cargo xtask rpi   image               # build the Buildroot SD image
-//!   cargo xtask esp32 build [--release] [--hw] [--tls]   # --hw = real sensors, --tls = TLS broker
+//!   cargo xtask esp32 build [--release] [--hw] [--tls] [--provision]
+//!       # --hw = real sensors, --tls = TLS broker, --provision = Wi-Fi setup portal
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
 //! Bare `cargo xtask` is wired via controller/.cargo/config.toml.
@@ -85,6 +86,9 @@ fn main() {
             }
             if args.iter().any(|a| a == "--tls") {
                 feats.push("tls");
+            }
+            if args.iter().any(|a| a == "--provision") {
+                feats.push("provisioning");
             }
             if !feats.is_empty() {
                 c.args(["--features", &feats.join(",")]);

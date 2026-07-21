@@ -133,8 +133,9 @@ adapter reads its connection settings from the same env vars the services use.
 | Controller = Rust workspace (`core` no_std + `hardware/{rpi,esp32}` + `xtask`); Python dropped | ✅ |
 | rpi target: registration model, SDS011/SCD41 drivers, Buildroot image | ✅ |
 | Thin NixOS module: embeds the Podman stack (generated from the same config-as-code) | ✅ |
-| esp32 target (ESP32-C3/C6, Embassy/no_std): Wi-Fi + MQTT uplink, eFuse-MAC id | ✅ (mock sensors) |
-| Azure target; esp32 real sensor drivers | 🔜 later |
+| esp32 target (ESP32-C3/C6, Embassy/no_std): Wi-Fi + MQTT uplink, eFuse-MAC id | ✅ |
+| esp32 options: real SCD41/SDS011 drivers, TLS broker, Wi-Fi provisioning portal | ✅ |
+| Azure target | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack
 (`pulumi up`) is exercised on a host with Docker.

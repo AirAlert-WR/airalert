@@ -19,7 +19,10 @@ macro_rules! env_or {
     };
 }
 
+// Used on the compile-time-credentials path (without the `provisioning` feature).
+#[allow(dead_code)]
 pub const WIFI_SSID: &str = env_or!("WIFI_SSID", "airalert");
+#[allow(dead_code)]
 pub const WIFI_PASSWORD: &str = env_or!("WIFI_PASSWORD", "airalert");
 
 /// Broker host (name resolved via DNS). Port defaults to 1883 (plaintext) or
