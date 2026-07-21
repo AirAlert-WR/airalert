@@ -10,3 +10,5 @@ export * from "./handlers/slots.ts";
 export * from "./handlers/data.ts";
 export * from "./handlers/data_time.ts";
 export * from "./handlers/ingest.ts";
+
+export * from "./admin/backup.ts";

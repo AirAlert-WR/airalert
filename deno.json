@@ -32,10 +32,11 @@
   "tasks": {
     "gen:types": "deno run -A shared/scripts/generate.ts",
     "build:aws": "deno run -A services/aws/build.ts",
-    "check": "deno check core/mod.ts services/docker/api.ts services/docker/ingest.ts",
+    "check": "deno check core/mod.ts services/docker/api.ts services/docker/ingest.ts admin/cli.ts",
     "test": "deno test -A core",
     "api": "deno run -A --watch services/docker/api.ts",
-    "ingest": "deno run -A --watch services/docker/ingest.ts"
+    "ingest": "deno run -A --watch services/docker/ingest.ts",
+    "admin": "deno run -A admin/cli.ts"
   },
   "fmt": {
     "useTabs": false,

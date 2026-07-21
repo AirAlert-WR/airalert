@@ -39,3 +39,21 @@ export interface Datastore {
     insertMeasurement(deviceId: string, data: Partial<DataAirQuality>): Promise<void>;
     queryMeasurements(fromISO: string, toISO: string): Promise<DataAirQualityStoredEntry[]>;
 }
+
+/**
+ * Backup/restore capability an adapter implements alongside {@link Datastore}
+ * for the Admin CLI (portable instances). It adds only the operations the
+ * runtime port lacks: a full, timestamp-preserving measurement dump, verbatim
+ * (fidelity-preserving) restores, and a full wipe. Device/slot *reads* reuse
+ * the {@link Datastore} methods.
+ */
+export interface BackupStore {
+    /** Every measurement, timestamps preserved (unbounded {@link Datastore.queryMeasurements}). */
+    exportMeasurements(): Promise<DataAirQualityStoredEntry[]>;
+    /** Insert a device verbatim (id/target/lastSeen/online preserved, not "now/online"). */
+    restoreDevice(device: Device): Promise<void>;
+    /** Insert measurements verbatim (their original timestamps preserved). */
+    restoreMeasurements(entries: DataAirQualityStoredEntry[]): Promise<void>;
+    /** Remove all instance state: devices, slots and measurements (not broker credentials). */
+    clearAll(): Promise<void>;
+}

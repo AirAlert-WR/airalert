@@ -1,5 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
+    BatchWriteCommand,
     DeleteCommand,
     DynamoDBDocumentClient,
     GetCommand,
@@ -7,12 +8,19 @@ import {
     ScanCommand,
     UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { Datastore } from "@airalert/core";
+import type { BackupStore, Datastore } from "@airalert/core";
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { awsConfig } from "../config.ts";
 
-/** DynamoDB adapter implementing the {@link Datastore} port (registration model). */
-export class DynamoDatastore implements Datastore {
+/** Widest ISO range for an unbounded measurement export. */
+const ISO_MIN = new Date(0).toISOString();
+const ISO_MAX = "9999-12-31T23:59:59.999Z";
+
+/**
+ * DynamoDB adapter implementing the {@link Datastore} port (registration model)
+ * and the {@link BackupStore} port (Admin CLI backup/restore).
+ */
+export class DynamoDatastore implements Datastore, BackupStore {
     private readonly doc = DynamoDBDocumentClient.from(new DynamoDBClient({ region: awsConfig.region }));
     private readonly devices = awsConfig.devicesTable;
     private readonly slotsTable = awsConfig.slotsTable;
@@ -177,5 +185,72 @@ export class DynamoDatastore implements Datastore {
                 humidity: i.humidity,
             } as DataAirQuality,
         }));
+    }
+
+    // --- BackupStore (Admin CLI portable instances) ---
+    exportMeasurements(): Promise<DataAirQualityStoredEntry[]> {
+        return this.queryMeasurements(ISO_MIN, ISO_MAX);
+    }
+    async restoreDevice(device: Device): Promise<void> {
+        await this.doc.send(new PutCommand({
+            TableName: this.devices,
+            Item: {
+                id: device.id,
+                target: device.target,
+                last_seen: device.lastSeenISO,
+                online: device.online,
+            },
+        }));
+    }
+    async restoreMeasurements(entries: DataAirQualityStoredEntry[]): Promise<void> {
+        const items = entries.map((e) => ({
+            PutRequest: {
+                Item: {
+                    device_id: e.controllerID,
+                    ts: e.timeStampISO,
+                    pm2_5: e.data.pm2_5,
+                    pm10: e.data.pm10,
+                    co2: e.data.co2,
+                    temperature: e.data.temperature,
+                    humidity: e.data.humidity,
+                },
+            },
+        }));
+        await this.batchWrite(this.measurements, items);
+    }
+    async clearAll(): Promise<void> {
+        await this.deleteAll(this.measurements, (i) => ({ device_id: i.device_id, ts: i.ts }));
+        await this.deleteAll(this.slotsTable, (i) => ({ id: i.id }));
+        await this.deleteAll(this.devices, (i) => ({ id: i.id }));
+    }
+
+    /** Scan every item in a table (following pagination). */
+    private async scanAll(table: string): Promise<Record<string, unknown>[]> {
+        const items: Record<string, unknown>[] = [];
+        let startKey: Record<string, unknown> | undefined;
+        do {
+            const out = await this.doc.send(new ScanCommand({ TableName: table, ExclusiveStartKey: startKey }));
+            items.push(...(out.Items ?? []));
+            startKey = out.LastEvaluatedKey;
+        } while (startKey);
+        return items;
+    }
+
+    /** Delete every item in a table, keyed by `keyOf`. */
+    private async deleteAll(
+        table: string,
+        keyOf: (i: Record<string, unknown>) => Record<string, unknown>,
+    ): Promise<void> {
+        const items = await this.scanAll(table);
+        await this.batchWrite(table, items.map((i) => ({ DeleteRequest: { Key: keyOf(i) } })));
+    }
+
+    /** Issue BatchWrite requests in chunks of 25 (the DynamoDB limit). */
+    private async batchWrite(table: string, requests: Record<string, unknown>[]): Promise<void> {
+        for (let i = 0; i < requests.length; i += 25) {
+            const chunk = requests.slice(i, i + 25);
+            if (chunk.length === 0) continue;
+            await this.doc.send(new BatchWriteCommand({ RequestItems: { [table]: chunk } }));
+        }
     }
 }

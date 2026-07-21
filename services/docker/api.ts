@@ -21,7 +21,7 @@ import {
 import { serverConfig } from "./config.ts";
 import { PostgresDatastore } from "./adapters/postgres.ts";
 import { buildBootstrapToml } from "./bootstrap.ts";
-import { requireAuth } from "./auth.ts";
+import { requireAuth, requireAuthOrBootstrapToken } from "./auth.ts";
 
 const datastore = new PostgresDatastore();
 
@@ -85,9 +85,11 @@ data.get("/forTime", async (c) => {
 });
 app.route("/data", data);
 
-// ---- Device broker bootstrap (the shared config every device flashes) ----
+// ---- Device broker bootstrap (the shared config every device fetches) ----
+// Device-facing: gated by the shared bootstrap token OR operator OIDC, so both
+// a controller's first-boot fetch and the frontend download hit the same route.
 const config = new Hono();
-config.use("*", requireAuth);
+config.use("*", requireAuthOrBootstrapToken);
 config.get("/bootstrap", (c) => {
     c.header("Content-Type", "application/toml");
     c.header("Content-Disposition", 'attachment; filename="config.toml"');
