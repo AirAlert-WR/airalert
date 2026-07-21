@@ -1,0 +1,57 @@
+{
+  "variables": {
+    "adminEmail": "admin@airalert.local",
+    "adminPassword": "admin",
+    "apiKey": "airalert-bootstrap-key-change-me",
+    "applicationId": "e9fdb985-9173-4e01-9d73-ac2d60d1dc8e"
+  },
+  "apiKeys": [
+    {
+      "key": "#{apiKey}",
+      "description": "AirAlert bootstrap key"
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "url": "/api/application/#{applicationId}",
+      "body": {
+        "application": {
+          "name": "AirAlert Web Panel",
+          "oauthConfiguration": {
+            "authorizedRedirectURLs": [
+              "http://localhost:5173/*",
+              "http://localhost:8000/*"
+            ],
+            "authorizedOriginURLs": [
+              "http://localhost:5173",
+              "http://localhost:8000"
+            ],
+            "logoutURL": "http://localhost:5173",
+            "enabledGrants": [
+              "authorization_code",
+              "refresh_token"
+            ],
+            "generateRefreshTokens": true,
+            "requireRegistration": true,
+            "clientAuthenticationPolicy": "NotRequired",
+            "proofKeyForCodeExchangePolicy": "Required"
+          }
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "url": "/api/user/registration/",
+      "body": {
+        "user": {
+          "email": "#{adminEmail}",
+          "password": "#{adminPassword}"
+        },
+        "registration": {
+          "applicationId": "#{applicationId}"
+        }
+      }
+    }
+  ]
+}

@@ -128,7 +128,8 @@ adapter reads its connection settings from the same env vars the services use.
 | Admin CLI: portable-instance backup/restore/export/import over the ports | ✅ |
 | Pi image pipeline (Buildroot) + first-boot fetch + token-gated bootstrap; thin Nix | ✅ |
 | Rust controller base (`rpi-rs`): typify type-sync, registration model, SDS011/SCD41 drivers | ✅ (gradual) |
-| Azure target; NixOS Podman module | 🔜 later |
+| Thin NixOS module: embeds the Podman stack (generated from the same config-as-code) | ✅ |
+| Azure target | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack
 (`pulumi up`) is exercised on a host with Docker.

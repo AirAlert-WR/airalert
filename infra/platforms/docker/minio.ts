@@ -2,6 +2,7 @@ import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
 import { cfg } from "../../config.ts";
 import type { EnvMap } from "../../interfaces.ts";
+import { IMAGES } from "./stack.ts";
 
 export interface MinioArgs {
     network: docker.Network;
@@ -16,7 +17,7 @@ export class MinioComponent extends pulumi.ComponentResource {
         super("airalert:docker:Minio", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: "minio/minio:latest",
+            name: IMAGES.minio,
             keepLocally: true,
         }, { parent: this });
 

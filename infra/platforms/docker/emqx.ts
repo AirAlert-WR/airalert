@@ -3,6 +3,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { cfg } from "../../config.ts";
 import type { BrokerResult, EnvMap } from "../../interfaces.ts";
 import { buildEmqxConfig } from "./config/emqx.ts";
+import { IMAGES } from "./stack.ts";
 
 export interface EmqxArgs {
     network: docker.Network;
@@ -18,7 +19,7 @@ export class EmqxComponent extends pulumi.ComponentResource {
         super("airalert:docker:Emqx", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: "emqx/emqx:5.8",
+            name: IMAGES.emqx,
             keepLocally: true,
         }, { parent: this });
 

@@ -3,6 +3,7 @@ import * as pulumi from "@pulumi/pulumi";
 import { cfg } from "../../config.ts";
 import type { EnvMap } from "../../interfaces.ts";
 import { buildKickstart } from "./config/fusionauth.ts";
+import { FUSIONAUTH_KICKSTART, IMAGES } from "./stack.ts";
 
 export interface FusionAuthArgs {
     network: docker.Network;
@@ -23,20 +24,12 @@ export class FusionAuthComponent extends pulumi.ComponentResource {
         super("airalert:docker:FusionAuth", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: "fusionauth/fusionauth-app:1.53.1",
+            name: IMAGES.fusionauth,
             keepLocally: true,
         }, { parent: this });
 
         this.issuer = "http://fusionauth:9011";
-        const kickstart = buildKickstart({
-            adminEmail: "admin@airalert.local",
-            adminPassword: "admin",
-            apiKey: "airalert-bootstrap-key-change-me",
-            applicationId: "e9fdb985-9173-4e01-9d73-ac2d60d1dc8e",
-            redirectUris: ["http://localhost:5173/*", "http://localhost:8000/*"],
-            originUris: ["http://localhost:5173", "http://localhost:8000"],
-            logoutUrl: "http://localhost:5173",
-        });
+        const kickstart = buildKickstart(FUSIONAUTH_KICKSTART);
 
         this.container = new docker.Container(name, {
             name: "airalert-fusionauth",
