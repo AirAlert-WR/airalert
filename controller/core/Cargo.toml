@@ -1,0 +1,21 @@
+[package]
+name = "airalert-controller-core"
+version = "0.1.0"
+edition = "2021"
+description = "AirAlert controller — shared no_std core (wire types, MQTT contract, sensor abstraction)"
+license = "MIT"
+
+[dependencies]
+# no_std + alloc serde so the generated models compile on both std (rpi) and
+# no_std (esp32) targets.
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+
+[build-dependencies]
+# Rust type-sync: generate the wire models from the shared controller JSON schema
+# and rewrite them to be no_std (std -> alloc/core).
+typify = "0.7"
+schemars = "0.8"
+serde_json = "1"
+prettyplease = "0.2"
+syn = "2"
+quote = "1"

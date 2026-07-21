@@ -1,7 +1,0 @@
-# AirAlert RPi firmware config. 64-bit kernel, minimal.
-arm_64bit=1
-kernel=Image
-# Reduce GPU memory (headless controller).
-gpu_mem=16
-# Serial console for debugging.
-enable_uart=1

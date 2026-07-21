@@ -1,6 +1,0 @@
-# Rust build output
-/target
-
-# AirAlert runtime state (self-assigned id + fetched broker bootstrap)
-device_id
-config.toml

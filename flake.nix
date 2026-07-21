@@ -12,24 +12,23 @@
     (flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
-        rpi = import ./controller/rpi/flake-module.nix { inherit pkgs; };
-        rpiRs = import ./controller/rpi-rs/flake-module.nix { inherit pkgs; };
+        controller = import ./controller/flake-module.nix { inherit pkgs; };
       in
       {
-        # Reproducible toolchain for the whole monorepo (Deno/Bun/uv/Python/Node/Rust).
+        # Reproducible toolchain for the whole monorepo (Deno/Bun/uv/Node/Rust).
         devShells.default = pkgs.mkShell {
-          packages = with pkgs; [ deno bun uv python311 nodejs_22 cargo rustc git ];
+          packages = with pkgs; [ deno bun uv nodejs_22 cargo rustc git ];
           shellHook = ''
-            echo "AirAlert devshell — deno / bun / uv / python311 / node / cargo ready"
+            echo "AirAlert devshell — deno / bun / uv / node / cargo ready"
           '';
         };
 
         # Uniform controller access method (see controller/contract.md).
-        #   nix run .#rpi -- --mock        run the Python controller
-        #   nix run .#rpi-rs -- --mock     run the Rust controller
-        #   nix run .#<target>-selftest    one local measurement cycle
-        #   nix run .#<target>-image       build the Buildroot SD image
-        apps = rpi.apps // rpiRs.apps;
+        #   nix run .#rpi -- --mock        run the Pi controller
+        #   nix run .#rpi-selftest         one local measurement cycle
+        #   nix run .#rpi-image            build the Buildroot SD image
+        #   nix run .#esp32-build          build the ESP32-C3/C6 firmware
+        apps = controller.apps;
       })) // {
       # Optional NixOS embedding of the Podman stack Pulumi produces (thin).
       #   imports = [ airalert.nixosModules.airalert ];

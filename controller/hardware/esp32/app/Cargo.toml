@@ -1,0 +1,52 @@
+[package]
+name = "airalert-controller-esp32"
+version = "0.1.0"
+edition = "2021"
+description = "AirAlert IoT controller — ESP32-C3/C6 target (no_std, Embassy)"
+license = "MIT"
+
+[[bin]]
+name = "airalert-esp32"
+path = "src/main.rs"
+
+[dependencies]
+# The shared no_std core — same generated wire types + contract as the Pi target.
+airalert-controller-core = { path = "../../../core" }
+
+esp-hal = { version = "0.23", features = ["esp32c3", "unstable"] }
+esp-hal-embassy = { version = "0.6", features = ["esp32c3"] }
+esp-alloc = "0.6"
+esp-wifi = { version = "0.12", features = ["esp32c3", "wifi", "utils"] }
+embassy-executor = { version = "0.7", features = ["task-arena-size-32768"] }
+embassy-time = "0.4"
+embassy-net = { version = "0.6", features = ["tcp", "dhcpv4", "dns", "medium-ethernet", "proto-ipv4"] }
+embassy-futures = "0.1"
+esp-println = { version = "0.13", features = ["esp32c3", "log"] }
+esp-backtrace = { version = "0.15", features = ["esp32c3", "panic-handler", "println"] }
+rust-mqtt = { version = "0.3", default-features = false }
+embedded-io-async = "0.6"
+serde-json-core = "0.6"
+static_cell = "2"
+
+# Real hardware sensors — only with the `esp32-sensors` feature (SCD41 over I2C,
+# SDS011 over UART). Off by default so the firmware builds with the mock sensor.
+scd4x = { version = "0.3", features = ["scd41"], optional = true }
+
+# TLS to the broker — only with the `tls` feature (no_std TLS 1.3 over the TCP
+# socket). Off by default (plaintext MQTT on 1883).
+embedded-tls = { version = "0.17", default-features = false, optional = true }
+rand_core = { version = "0.6", optional = true }
+
+# Wi-Fi provisioning — only with the `provisioning` feature: credentials are read
+# from flash (esp-storage), with a SoftAP setup portal when the flash is blank.
+esp-storage = { version = "0.4", features = ["esp32c3"], optional = true }
+embedded-storage = { version = "0.3", optional = true }
+
+[features]
+esp32-sensors = ["dep:scd4x"]
+tls = ["dep:embedded-tls", "dep:rand_core"]
+provisioning = ["dep:esp-storage", "dep:embedded-storage"]
+
+[profile.release]
+opt-level = "s"
+lto = true
