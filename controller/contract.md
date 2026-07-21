@@ -11,9 +11,13 @@ so the cloud and tooling treat every target identically.
 controller/<target>/
 ├── app/               # the program (any language) + its toolchain
 ├── prep/              # cloud-side preparation (Pulumi component for this target)
-├── image/             # deployable OS image build (Nix)
+├── image/             # deployable OS image build (Buildroot; Nix orchestrates)
 └── flake-module.nix   # the target's toolchain + apps (run · mock · image)
 ```
+
+Nix stays **thin**: it provides the uniform access method (a dev shell + the
+apps below) and orchestrates the image build, but the image itself is pure
+Buildroot and the cloud stays Pulumi. See the root `flake.nix`.
 
 ## Uniform external interface
 
@@ -38,7 +42,11 @@ locally, in CI, or from another language, without any infrastructure.
 
 ## Config delivery (first-boot fetch)
 
-A built image is generic (program baked in). On first boot the device fetches
-**its own** `config.toml` from the cloud by id, so images are not rebuilt per
-controller. The frontend therefore offers, per registered controller, either the
-raw config archive or a ready-to-flash image for the selected target.
+A built image is generic (program baked in, **no device id, no per-device
+config**), so it is identical for every controller. On first boot the device
+fetches the **shared broker bootstrap** `config.toml` from the cloud (host/port
++ the shared registration credential), then **self-assigns a device id**,
+announces itself over MQTT and waits to be assigned to a slot (registration
+model). The per-instance fetch URL is provided by `prep` as a small
+`airalert-provision.env` on the boot partition; a pre-flashed `config.toml` is
+honoured as-is.
