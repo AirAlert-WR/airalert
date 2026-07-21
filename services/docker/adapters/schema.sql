@@ -1,10 +1,6 @@
--- AirAlert database schema (provider-neutral, PostgreSQL).
---
--- Replaces the former AWS DynamoDB table `AirAlertData` and the IoT "thing"
--- registry. Applied automatically on first boot of the api/ingest services
--- (see cloud/services/common/db.ts::ensureSchema).
+-- AirAlert PostgreSQL schema (docker platform datastore).
+-- Applied idempotently by PostgresDatastore.init() on service boot.
 
--- Registered controllers (formerly AWS IoT "things" + device shadow desired state).
 CREATE TABLE IF NOT EXISTS controllers (
     id              TEXT PRIMARY KEY,
     name            TEXT        NOT NULL,
@@ -13,10 +9,8 @@ CREATE TABLE IF NOT EXISTS controllers (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- MQTT credentials the broker (EMQX) authenticates against. Holds both device
--- credentials (kind='controller', username = controller id) and the internal
--- service account (kind='service'). Password stored as sha256(salt || password)
--- so EMQX can be configured with `salt_position = prefix`.
+-- Broker credentials (device: kind='controller', internal service: kind='service').
+-- Password stored as sha256(salt || password) so EMQX uses salt_position = prefix.
 CREATE TABLE IF NOT EXISTS mqtt_credentials (
     username        TEXT PRIMARY KEY,
     salt            TEXT        NOT NULL,
@@ -25,7 +19,6 @@ CREATE TABLE IF NOT EXISTS mqtt_credentials (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Measurement entries (formerly DynamoDB `AirAlertData`).
 CREATE TABLE IF NOT EXISTS measurements (
     id              BIGSERIAL PRIMARY KEY,
     controller_id   TEXT        NOT NULL REFERENCES controllers(id) ON DELETE CASCADE,
@@ -37,7 +30,5 @@ CREATE TABLE IF NOT EXISTS measurements (
     humidity        DOUBLE PRECISION
 );
 
-CREATE INDEX IF NOT EXISTS measurements_controller_ts_idx
-    ON measurements (controller_id, ts);
-CREATE INDEX IF NOT EXISTS measurements_ts_idx
-    ON measurements (ts);
+CREATE INDEX IF NOT EXISTS measurements_controller_ts_idx ON measurements (controller_id, ts);
+CREATE INDEX IF NOT EXISTS measurements_ts_idx ON measurements (ts);

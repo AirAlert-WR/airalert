@@ -1,9 +1,8 @@
 import type { DataAirQualityStoredEntry } from "@airalert/shared";
 
 /**
- * Pure helpers behind `GET /data/forTime`. Extracted from the former
- * `getDataForTime` Lambda so the (fiddly) time-alignment logic can be unit
- * tested without a database.
+ * Pure helpers behind `GET /data/forTime` — extracted so the (fiddly)
+ * time-alignment logic can be unit tested without a datastore.
  */
 
 /**
@@ -26,8 +25,7 @@ export function createTimeSegmentsFromUntil(
 /**
  * Find the measurement for `controllerID` closest to `timeISO`, preferring the
  * nearest entry at or before it, then the nearest after. If the controller has
- * no data at all, emit a zero-filled entry (emergency fallback, matching the
- * original behaviour) so every segment has a value per controller.
+ * no data at all, emit a zero-filled entry so every segment has a value.
  */
 export function findClosestDataBefore(
     entries: DataAirQualityStoredEntry[],

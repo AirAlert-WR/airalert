@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import type { ControllerConfig } from "@airalert/shared";
-import { deviceMqttConfig } from "../../common/config.ts";
+import type { DeviceMqttInfo } from "./ports.ts";
 
 /** Serialize a TOML scalar value. */
 function tomlValue(value: string | number | boolean): string {
@@ -23,15 +23,15 @@ function encodeToml(sections: Record<string, Record<string, string | number | bo
 }
 
 /**
- * Build the `config.toml` a controller uses to reach the broker. In the simple
- * (username/password) path no certificates are needed; the cert paths are still
- * written with conventional defaults so the file matches the controller's
- * expected `[mqtt]` table (the shared ControllerConfig shape).
+ * Build the `config.toml` a controller uses to reach the broker (the shared
+ * ControllerConfig shape). In the simple username/password path no certificates
+ * are needed; the cert paths are still written with conventional defaults.
  */
 export function buildDeviceConfigToml(
     controllerId: string,
     username: string,
     password: string,
+    device: DeviceMqttInfo,
 ): string {
     const config: ControllerConfig = {
         mqtt: {
@@ -40,9 +40,9 @@ export function buildDeviceConfigToml(
             path_RootCA: "certs/rootCA.pem",
             path_Certificate: "certs/certificate.pem.crt",
             path_PrivateKey: "certs/private.pem.key",
-            use_tls: deviceMqttConfig.useTls,
-            host: deviceMqttConfig.host,
-            port: deviceMqttConfig.port,
+            use_tls: device.useTls,
+            host: device.host,
+            port: device.port,
             id: controllerId,
         },
     };
@@ -54,8 +54,9 @@ export async function buildConfigArchive(
     controllerId: string,
     username: string,
     password: string,
+    device: DeviceMqttInfo,
 ): Promise<Uint8Array> {
     const zip = new JSZip();
-    zip.file("config.toml", buildDeviceConfigToml(controllerId, username, password));
+    zip.file("config.toml", buildDeviceConfigToml(controllerId, username, password, device));
     return await zip.generateAsync({ type: "uint8array" });
 }

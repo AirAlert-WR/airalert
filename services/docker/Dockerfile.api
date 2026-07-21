@@ -1,0 +1,14 @@
+# Build context = repository root.
+FROM denoland/deno:2.1.4
+
+WORKDIR /app
+
+COPY deno.json ./
+COPY shared ./shared
+COPY core ./core
+COPY services ./services
+
+RUN deno cache services/docker/api.ts
+
+EXPOSE 8000
+CMD ["run", "-A", "services/docker/api.ts"]

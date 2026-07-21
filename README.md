@@ -16,15 +16,24 @@ implementations selected per stack.
 ```
 airalert/
 ├── Pulumi.yaml, package.json   # central Pulumi deploy — runs on Bun, at the root
-├── infra/                      # Pulumi program (the sole orchestrator)
-│   ├── interfaces.ts           #   platform abstraction (auth, broker, datastore, …)
-│   └── platforms/              #   docker · aws · azure — native components + config-as-code
+├── infra/                      # DEPLOY (Bun): platform abstraction + config-as-code
+│   ├── interfaces.ts           #   Platform: datastore·objectStore·broker·auth·compute
+│   └── platforms/{docker,…}    #   native infra per target (images, containers, gen'd config)
+├── core/                       # DOMAIN (Deno): ports + handlers — no framework/driver/SDK
+│   ├── ports.ts                #   Datastore·ObjectStore ports the handlers depend on
+│   └── handlers/               #   business logic (controllers, data, ingest)
+├── services/                   # RUNTIME (Deno): per-platform entrypoints + adapters
+│   └── docker/                 #   Hono API + MQTT ingest + Postgres/MinIO adapters
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
-├── cloud/
-│   ├── services/               # Deno services: REST API + MQTT ingest worker (pluggable backends)
-│   └── frontend/               # web dashboard (later)
-└── controller/                 # Raspberry-Pi program (Python)
+├── controller/                 # Raspberry-Pi program (Python)
+└── (frontend later)
 ```
+
+Three layers keep the design cloud-native and portable: **`core/`** holds the
+platform-agnostic business logic behind ports; **`services/<platform>`** provides
+the runtime adapters + entrypoint (docker uses Hono + Postgres/MinIO; AWS will use
+Lambda + DynamoDB); **`infra/`** provisions each platform's native infrastructure
+and wires the two together. The same handlers run everywhere.
 
 ## Runtimes
 
@@ -91,7 +100,7 @@ pulumi up
 | Deno services (REST API + MQTT ingest), OIDC-discovery auth | ✅ |
 | Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
 | Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
-| Cloud-native reshape: business logic behind ports, native compute per platform | 🔜 |
+| Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
 | AWS reference target (Lambda · API GW · DynamoDB · Cognito · IoT Core) | 🔜 |
 | Raspberry-Pi-OS-Lite image pipeline; frontend off Amplify | 🔜 later |
 

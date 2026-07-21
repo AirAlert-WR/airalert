@@ -1,16 +1,15 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { Context, Next } from "hono";
-import { authConfig } from "../../common/config.ts";
+import { authConfig } from "./config.ts";
 
 /**
- * Provider-neutral OIDC bearer-token middleware.
+ * Provider-neutral OIDC bearer-token middleware (docker platform's HTTP
+ * adapter). Uses OIDC discovery (`<issuer>/.well-known/openid-configuration`)
+ * to find the JWKS endpoint and authoritative issuer — works unchanged against
+ * FusionAuth, Cognito, Entra, Keycloak. A no-op when `AUTH_ENABLED` is false.
  *
- * Uses OIDC discovery (`<issuer>/.well-known/openid-configuration`) to find the
- * JWKS endpoint and the authoritative issuer, so it works unchanged against
- * FusionAuth, Cognito, Entra ID, Keycloak, etc. `OIDC_ISSUER` only needs to
- * point at a reachable discovery endpoint.
- *
- * When `AUTH_ENABLED` is false the middleware is a no-op (local dev only).
+ * On AWS/Azure this concern moves to the managed gateway authorizer, so it
+ * rightly lives here in the docker adapter, not in the shared handlers.
  */
 
 type Jwks = ReturnType<typeof createRemoteJWKSet>;
@@ -25,9 +24,8 @@ function getDiscovery(): Promise<{ jwks: Jwks; issuer: string }> {
             const doc = await res.json() as { jwks_uri: string; issuer: string };
             return { jwks: createRemoteJWKSet(new URL(doc.jwks_uri)), issuer: doc.issuer };
         })();
-        // Allow retry on a failed discovery (e.g. IdP not up yet).
         discovery.catch(() => {
-            discovery = null;
+            discovery = null; // allow retry if the IdP was not up yet
         });
     }
     return discovery;

@@ -33,8 +33,8 @@ export class ServicesComponent extends pulumi.ComponentResource {
                 },
             }, { parent: this });
 
-        const apiImage = build("api", "cloud/services/api/Dockerfile");
-        const ingestImage = build("ingest", "cloud/services/ingest/Dockerfile");
+        const apiImage = build("api", "services/docker/Dockerfile.api");
+        const ingestImage = build("ingest", "services/docker/Dockerfile.ingest");
 
         new docker.Container("api", {
             name: "airalert-api",

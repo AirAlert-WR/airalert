@@ -1,10 +1,9 @@
 /**
- * Device credential helpers.
+ * Device/service credential helpers (platform-neutral).
  *
- * A controller authenticates to the broker with a username (= its id) and a
- * generated password. We store only `sha256(salt || password)` plus the salt;
- * the broker (EMQX) is configured with the matching
- * `password_hash_algorithm = sha256, salt_position = prefix`.
+ * A client authenticates to the broker with a username and a generated
+ * password. Only `sha256(salt || password)` plus the salt are stored; the
+ * broker is configured with the matching hash algorithm.
  */
 
 function toHex(bytes: Uint8Array): string {
@@ -17,7 +16,7 @@ function randomHex(byteLength: number): string {
     return toHex(buf);
 }
 
-/** Generate a fresh, URL-safe device password. */
+/** Generate a fresh device password. */
 export function generatePassword(): string {
     return randomHex(24);
 }
@@ -27,7 +26,7 @@ export function generateSalt(): string {
     return randomHex(8);
 }
 
-/** Compute `sha256(salt || password)` as lowercase hex (EMQX `salt_position = prefix`). */
+/** Compute `sha256(salt || password)` as lowercase hex (`salt_position = prefix`). */
 export async function hashPassword(salt: string, password: string): Promise<string> {
     const data = new TextEncoder().encode(salt + password);
     const digest = await crypto.subtle.digest("SHA-256", data);
