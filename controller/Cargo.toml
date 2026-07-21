@@ -1,0 +1,26 @@
+# AirAlert controller — Rust workspace.
+#
+# All controller code is Rust: one shared no_std `core` (the common factors —
+# generated wire types, MQTT contract, sensor abstraction) and one binary crate
+# per hardware target under `hardware/`. `xtask` drives builds/images so a target
+# is selected as `cargo xtask <rpi|esp32> …` (it supplies the matching --target).
+[workspace]
+resolver = "2"
+members = [
+    "core",
+    "hardware/rpi/app",
+    "xtask",
+]
+# The esp32 firmware builds only for its bare-metal target, so it is excluded
+# from the default (host) workspace build and driven via `cargo xtask esp32`.
+exclude = [
+    "hardware/esp32/app",
+]
+
+# Small, fast release binaries for the controllers.
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1

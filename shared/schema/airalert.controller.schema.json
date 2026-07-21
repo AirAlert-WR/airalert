@@ -53,10 +53,6 @@
       "properties": {
         "name": {
           "type": "string"
-        },
-        "data": {
-          "type": "object",
-          "additionalProperties": {}
         }
       },
       "required": [

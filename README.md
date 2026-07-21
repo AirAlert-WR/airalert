@@ -46,7 +46,8 @@ has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pul
 so it runs on **[Bun](https://bun.sh/)**. Its `package.json` lives at the root;
 Deno's config coexists via `deno.json` (`nodeModulesDir: none`, `infra` excluded).
 
-The controller runs on **Python 3.11+**.
+The controller is a **Rust** workspace (`controller/`): a shared `no_std` core
+plus one crate per hardware target (`rpi`, `esp32`).
 
 ## Platform abstraction
 
@@ -68,18 +69,20 @@ by the env vars Pulumi injects, so the same service image runs on every target.
 ## Type synchronisation (cloud ⇄ controller)
 
 MQTT payload and config types are defined **once** as Zod schemas in
-`shared/src`, then generated for every controller language:
+`shared/src`, then generated for the controller:
 
 ```
-shared/src/*.ts ─┬─► shared/schema/airalert.schema.json ──────────► controller/rpi/app/src/generated/models.py
-  (Zod, SSOT)    │      (JSON Schema, language-neutral)                (Pydantic v2 models, committed)
-                 └─► shared/schema/airalert.controller.schema.json ─► controller/rpi-rs (typify @ cargo build)
-                        (flat MQTT wire subset)                          (Rust structs, generated in build.rs)
+shared/src/*.ts ──► shared/schema/airalert.controller.schema.json ──► controller/core
+  (Zod, SSOT)          (flat MQTT wire subset, language-neutral)         (no_std Rust structs via
+                                                                          typify @ cargo build; shared
+                                                                          by every hardware target)
 ```
 
-Regenerate with `deno task gen:types` (needs `datamodel-code-generator` for the
-Python step). The JSON Schemas + Python models are committed; the Rust models
-are generated at `cargo build` from the committed controller schema.
+Regenerate the schema with `deno task gen:types`; the Rust wire types are then
+generated at `cargo build` from the committed controller schema (`core/build.rs`,
+rewritten to `no_std` so both the std `rpi` and the `no_std` `esp32` target share
+them). The full `shared/schema/airalert.schema.json` is still emitted as a
+language-neutral reference for all domain types.
 
 ## Deploy
 
@@ -117,7 +120,7 @@ adapter reads its connection settings from the same env vars the services use.
 
 | Area | State |
 |------|-------|
-| Monorepo skeleton, `shared/` types + type-sync, `controller/` (uv, TOML config) | ✅ |
+| Monorepo skeleton, `shared/` types + cross-language type-sync | ✅ |
 | Deno services (REST API + MQTT ingest), OIDC-discovery auth | ✅ |
 | Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
 | Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
@@ -127,8 +130,10 @@ adapter reads its connection settings from the same env vars the services use.
 | Registration model: self-id + MQTT announce/LWT, virtual slots, devices+slots UI | ✅ |
 | Admin CLI: portable-instance backup/restore/export/import over the ports | ✅ |
 | Pi image pipeline (Buildroot) + first-boot fetch + token-gated bootstrap; thin Nix | ✅ |
-| Rust controller base (`rpi-rs`): typify type-sync, registration model, SDS011/SCD41 drivers | ✅ (gradual) |
+| Controller = Rust workspace (`core` no_std + `hardware/{rpi,esp32}` + `xtask`); Python dropped | ✅ |
+| rpi target: registration model, SDS011/SCD41 drivers, Buildroot image | ✅ |
 | Thin NixOS module: embeds the Podman stack (generated from the same config-as-code) | ✅ |
+| esp32 target (ESP32-C3/C6, Embassy/no_std) | 🚧 in progress |
 | Azure target | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack

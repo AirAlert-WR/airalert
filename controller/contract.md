@@ -1,56 +1,74 @@
-# Controller target contract
+# Controller contract
 
-Each subdirectory of `controller/` is a **controller target** — a self-contained
-substack of the monorepo, possibly in its own language, with its own toolchain.
+The controller is **one Rust workspace**: a shared, `no_std` **`core`** (the
+common factors) plus one binary crate per **hardware target** under `hardware/`.
 Targets differ inside but expose the **same external interface**, so the cloud
 and tooling treat every target identically.
 
-Current targets: `rpi/` (Python) and `rpi-rs/` (Rust base). Both run the same
-registration model and share the generated wire types; the Rust base takes over
-from Python gradually (path A).
-
-## Layout (every target)
+## Layout
 
 ```
-controller/<target>/
-├── app/               # the program (any language) + its toolchain
-├── prep/              # cloud-side preparation (Pulumi component for this target)
-├── image/             # deployable OS image build (Buildroot; Nix orchestrates)
-└── flake-module.nix   # the target's toolchain + apps (run · mock · image)
+controller/                 # Cargo workspace
+├── core/                    # no_std + alloc — generated wire types, MQTT
+│                            #   contract, sensor abstraction (shared by all targets)
+├── hardware/
+│   ├── rpi/                 # Raspberry Pi target (std: rumqttc + serial/I2C drivers)
+│   │   ├── app/             #   the crate
+│   │   ├── image/           #   Buildroot SD-image (cargo-package → static binary)
+│   │   └── prep/            #   cloud-side provisioning (Pulumi)
+│   └── esp32/               # ESP32-C3/C6 target (no_std + Embassy, riscv32imc)
+└── xtask/                   # build/image front-end (`cargo xtask <target> <action>`)
 ```
 
-Nix stays **thin**: it provides the uniform access method (a dev shell + the
-apps below) and orchestrates the image build, but the image itself is pure
-Buildroot and the cloud stays Pulumi. See the root `flake.nix`.
+Why a workspace and not one feature-toggled crate: `rpi` is `std`, `esp32` is
+`#![no_std]`/`#![no_main]` with its own `--target` and toolchain — they cannot be
+the same binary crate. `core` is `no_std` so **both** targets share it.
 
-## Uniform external interface
+## Selecting a target (`xtask`)
 
-Regardless of language, a target is driven the same way — via its Nix flake
-apps (the language-agnostic access method):
+A target is chosen through `xtask`, which supplies the matching cargo invocation
+(`--target`, features) and packaging:
 
-| Access | Meaning |
-|--------|---------|
-| `nix run .#<target> -- [flags]` | run the controller program |
-| `nix build .#<target>-image` | build the deployable OS image |
+| Command | Meaning |
+|---------|---------|
+| `cargo xtask rpi run [-- <flags>]` | run the Pi controller (host) |
+| `cargo xtask rpi selftest` | one local measurement cycle |
+| `cargo xtask rpi build [--release] [--hw]` | build (`--hw` = real sensors) |
+| `cargo xtask rpi image` | build the Buildroot SD image |
+| `cargo xtask esp32 build [--release]` | build the ESP32-C3/C6 firmware |
+| `cargo xtask esp32 flash` | flash via espflash |
 
-The program itself accepts these **uniform flags**:
+The same apps are exposed through the flake (`nix run .#rpi`, `.#rpi-selftest`,
+`.#rpi-image`, `.#esp32-build`). Nix stays thin — it wraps `xtask`; the images
+are pure Buildroot/espflash and the cloud stays Pulumi.
+
+## Uniform flags
+
+Every target's program accepts:
 
 | Flag | Meaning |
 |------|---------|
-| `--config <path>` | path to the controller config (`config.toml`, the shared `ControllerConfig` shape) |
+| `--config <path>` | path to the broker-bootstrap `config.toml` |
 | `--mock` | force dummy sensors — no measuring hardware required |
-| `--selftest` | run one local measurement cycle, print the result as JSON, exit `0`; **no cloud/broker connection** (implies `--mock`) |
+| `--selftest` | one local measurement cycle, printed as JSON, exit `0`; no broker (implies `--mock`) |
 
-`--selftest` is the uniform way to exercise a target's core functionality
-locally, in CI, or from another language, without any infrastructure.
+`--selftest` is the uniform way to exercise a target locally or in CI without
+any infrastructure — and it prints the identical air-quality JSON on every
+target (it round-trips through the shared generated model).
+
+## Type-sync
+
+`core/build.rs` compiles the shared controller JSON schema
+(`shared/schema/airalert.controller.schema.json`) into `no_std` Rust wire types
+with typify — the same language-neutral artifact the cloud's Zod SSOT produces.
+One source of truth, every target.
 
 ## Config delivery (first-boot fetch)
 
 A built image is generic (program baked in, **no device id, no per-device
-config**), so it is identical for every controller. On first boot the device
-fetches the **shared broker bootstrap** `config.toml` from the cloud (host/port
-+ the shared registration credential), then **self-assigns a device id**,
-announces itself over MQTT and waits to be assigned to a slot (registration
-model). The per-instance fetch URL is provided by `prep` as a small
+config**), identical for every controller. On first boot the device fetches the
+**shared broker bootstrap** `config.toml` from the cloud, then **self-assigns a
+device id**, announces itself over MQTT and waits to be assigned to a slot
+(registration model). The per-instance fetch URL is provided by `prep` as a small
 `airalert-provision.env` on the boot partition; a pre-flashed `config.toml` is
 honoured as-is.
