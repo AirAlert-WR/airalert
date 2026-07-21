@@ -3,13 +3,17 @@
  *
  * Single source of truth: the Zod schemas in `shared/src`. This script
  *
- *   1. converts them to a JSON Schema document (sprachneutrales Artefakt), and
- *   2. generates Pydantic v2 models for the Python controller from it.
+ *   1. converts them to a JSON Schema document (sprachneutrales Artefakt),
+ *   2. generates Pydantic v2 models for the Python controller from it, and
+ *   3. emits a controller-scoped JSON Schema (the flat MQTT wire types) that the
+ *      Rust controller compiles into types via typify (in its build.rs).
  *
  * Run with:  deno task gen:types   (from the repo root)
  *
  * Requires `datamodel-codegen` on PATH (pip install datamodel-code-generator)
- * for the Python step; the JSON Schema step has no external dependency.
+ * for the Python step; the JSON Schema steps have no external dependency. The
+ * Rust step needs no tool here — typify runs at `cargo build` from the emitted
+ * controller schema.
  */
 import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -47,9 +51,21 @@ const SCHEMAS: Record<string, ZodTypeAny> = {
     Slot: SlotSchema,
 };
 
+/**
+ * Controller-scoped contract: the flat MQTT wire types a controller actually
+ * exchanges (it never touches cloud-only types like Slot/Device). Kept flat so
+ * typify (Rust) needs no nested-$ref resolution — see writeControllerJsonSchema.
+ */
+const CONTROLLER_SCHEMAS: Record<string, ZodTypeAny> = {
+    DataAirQuality: DataAirQualitySchema,
+    DeviceAnnounce: DeviceAnnounceSchema,
+    TaskCommand: TaskCommandSchema,
+};
+
 // Resolve paths relative to the repo root (this file lives in shared/scripts).
 const REPO_ROOT = new URL("../../", import.meta.url);
 const SCHEMA_OUT = new URL("shared/schema/airalert.schema.json", REPO_ROOT);
+const CONTROLLER_SCHEMA_OUT = new URL("shared/schema/airalert.controller.schema.json", REPO_ROOT);
 const PY_OUT = new URL("controller/rpi/app/src/generated/models.py", REPO_ROOT);
 
 /**
@@ -58,17 +74,38 @@ const PY_OUT = new URL("controller/rpi/app/src/generated/models.py", REPO_ROOT);
  * objects also registered as `definitions` makes each cross-type usage a
  * `$ref` instead of an inlined duplicate.
  */
-function buildJsonSchema(): Record<string, unknown> {
-    const wrapper = z.object(SCHEMAS);
+function buildJsonSchema(
+    schemas: Record<string, ZodTypeAny> = SCHEMAS,
+    title = "AirAlertSharedModels",
+): Record<string, unknown> {
+    const wrapper = z.object(schemas);
     const doc = zodToJsonSchema(wrapper, {
-        definitions: SCHEMAS,
+        definitions: schemas,
         $refStrategy: "root",
     }) as { definitions?: Record<string, unknown> };
     return {
         $schema: "http://json-schema.org/draft-07/schema#",
-        title: "AirAlertSharedModels",
+        title,
         definitions: doc.definitions ?? {},
     };
+}
+
+/**
+ * Recursively drop validation-only keywords typify would turn into wrapper
+ * newtypes (e.g. a `minLength` string becomes a `String`-newtype with TryFrom).
+ * The controller wire types need no such validation — the cloud validates.
+ */
+function relaxForTypify(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(relaxForTypify);
+    if (value && typeof value === "object") {
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value)) {
+            if (k === "minLength" || k === "maxLength" || k === "minimum" || k === "exclusiveMinimum") continue;
+            out[k] = relaxForTypify(v);
+        }
+        return out;
+    }
+    return value;
 }
 
 async function writeJsonSchema(): Promise<string> {
@@ -77,6 +114,15 @@ async function writeJsonSchema(): Promise<string> {
     await Deno.writeTextFile(SCHEMA_OUT, text);
     console.log(`✓ JSON Schema     -> ${SCHEMA_OUT.pathname}`);
     return SCHEMA_OUT.pathname;
+}
+
+/** Emit the flat, typify-friendly controller schema consumed by the Rust build. */
+async function writeControllerJsonSchema(): Promise<void> {
+    const doc = relaxForTypify(buildJsonSchema(CONTROLLER_SCHEMAS, "AirAlertControllerModels"));
+    const text = JSON.stringify(doc, null, 2) + "\n";
+    await Deno.mkdir(new URL(".", CONTROLLER_SCHEMA_OUT), { recursive: true });
+    await Deno.writeTextFile(CONTROLLER_SCHEMA_OUT, text);
+    console.log(`✓ Controller schema -> ${CONTROLLER_SCHEMA_OUT.pathname}`);
 }
 
 /**
@@ -141,5 +187,6 @@ async function writePythonModels(schemaPath: string): Promise<void> {
 
 if (import.meta.main) {
     const schemaPath = await writeJsonSchema();
+    await writeControllerJsonSchema();
     await writePythonModels(schemaPath);
 }

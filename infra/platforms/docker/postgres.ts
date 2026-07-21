@@ -2,6 +2,7 @@ import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
 import { cfg } from "../../config.ts";
 import type { EnvMap } from "../../interfaces.ts";
+import { IMAGES } from "./stack.ts";
 
 export interface PostgresArgs {
     network: docker.Network;
@@ -19,7 +20,7 @@ export class PostgresComponent extends pulumi.ComponentResource {
         super("airalert:docker:Postgres", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: "postgres:16-alpine",
+            name: IMAGES.postgres,
             keepLocally: true,
         }, { parent: this });
 

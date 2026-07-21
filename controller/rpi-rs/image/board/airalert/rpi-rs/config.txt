@@ -1,0 +1,5 @@
+# AirAlert RPi firmware config (Rust image). 64-bit kernel, headless.
+arm_64bit=1
+kernel=Image
+gpu_mem=16
+enable_uart=1

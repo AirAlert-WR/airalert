@@ -1,0 +1,3 @@
+# Buildroot checkout + outputs (created by build.sh)
+.buildroot/
+output/
