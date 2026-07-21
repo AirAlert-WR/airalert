@@ -1,87 +1,98 @@
 # AirAlert
 
 Monorepo for the **AirAlert** air-quality project: IoT controllers measure the
-air, publish over MQTT, and a self-hostable cloud stores the data and serves a
-web dashboard.
+air, publish over MQTT, and a cloud stores the data and serves a web dashboard.
 
 This repo consolidates the three former repositories
 ([`server_repository`](https://github.com/AirAlert-WR/server_repository),
 [`web_panel`](https://github.com/AirAlert-WR/web_panel),
-[`IoT_controller`](https://github.com/AirAlert-WR/IoT_controller)) into one,
-replaces the manual AWS/Amplify setup with **Pulumi (TypeScript IaC)**, and keeps
-the MQTT types in sync across cloud and controller through a single source of
-truth.
+[`IoT_controller`](https://github.com/AirAlert-WR/IoT_controller)) into one and
+is driven end-to-end by **Pulumi**: a set of component interfaces (auth, MQTT
+broker, datastore, object store, compute) with **platform-native**
+implementations selected per stack.
 
 ## Layout
 
 ```
 airalert/
-├── shared/          # Single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
+├── Pulumi.yaml, package.json   # central Pulumi deploy — runs on Bun, at the root
+├── infra/                      # Pulumi program
+│   ├── interfaces.ts           #   platform abstraction (auth, broker, datastore, …)
+│   └── platforms/              #   docker (self-hosted) · aws · azure (native components)
+├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
 ├── cloud/
-│   ├── services/    # Deno services: REST API + MQTT ingest worker  (Phase 2)
-│   ├── frontend/    # Web dashboard (Vite), decoupled from Amplify   (Phase 4)
-│   └── infra/       # Pulumi program, provider-neutral, Docker-based (Phase 3)
-└── controller/      # Raspberry-Pi program (Python) — carried over unchanged
+│   ├── services/               # Deno services: REST API + MQTT ingest worker (pluggable backends)
+│   ├── frontend/               # web dashboard (later)
+│   └── deploy/                 # docker-compose dev mirror of the docker platform
+└── controller/                 # Raspberry-Pi program (Python)
 ```
 
 ## Runtimes
 
-The project runs on **[Deno](https://deno.com/)** everywhere — services, the
-`shared/` type package, tooling, and the frontend.
+Everything runs on **[Deno](https://deno.com/)** — the `shared/` type package,
+the services, tooling, and (later) the frontend.
 
-The **one exception** is the Pulumi infrastructure program in `cloud/infra`:
-Pulumi has no official Deno runtime yet
-([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)), so that
-folder runs on **[Bun](https://bun.sh/)** (an officially supported Pulumi
-runtime). It is the only non-Deno island in the repo.
+The **one exception** is the Pulumi program at the repo root (`infra/`): Pulumi
+has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)),
+so it runs on **[Bun](https://bun.sh/)**. Its `package.json` lives at the root;
+Deno's config coexists via `deno.json` (`nodeModulesDir: none`, `infra` excluded).
 
 The controller runs on **Python 3.11+**.
+
+## Platform abstraction
+
+`infra/interfaces.ts` defines the contracts; each target under
+`infra/platforms/` implements them with that platform's native services. Select
+the target with `pulumi config set airalert:platform <name>`.
+
+| Component | docker (self-hosted) | aws *(planned)* | azure *(planned)* |
+|-----------|----------------------|-----------------|-------------------|
+| Auth (OIDC) | FusionAuth | Cognito | Entra ID |
+| MQTT broker | EMQX | IoT Core | IoT Hub |
+| Datastore | PostgreSQL | DynamoDB | Cosmos DB |
+| Object store | MinIO | S3 | Blob Storage |
+| Compute | Docker containers | ECS/Fargate | Container Apps |
+
+The Deno services stay a single codebase; their backends are chosen at runtime
+by the env vars Pulumi injects, so the same service image runs on every target.
 
 ## Type synchronisation (cloud ⇄ controller)
 
 MQTT payload and config types are defined **once** as Zod schemas in
-`shared/src`. From there they are generated for other languages:
+`shared/src`, then generated for the controller:
 
 ```
 shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/src/generated/models.py
    (Zod, SSOT)          (JSON Schema, language-neutral)          (Pydantic v2 models)
 ```
 
-Regenerate after changing any schema:
+Regenerate with `deno task gen:types` (needs `datamodel-code-generator` for the
+Python step). Both generated artifacts are committed.
+
+## Deploy
 
 ```bash
-deno task gen:types
+# Quick local bring-up (mirrors the docker platform):
+cd cloud/deploy && docker compose up --build
+
+# …or with Pulumi (self-managed state):
+bun install
+pulumi login --local
+pulumi stack init dev
+pulumi up            # platform defaults to 'docker'
 ```
-
-(Requires `datamodel-code-generator` on PATH for the Python step:
-`pip install datamodel-code-generator`.)
-
-The generated JSON Schema and Python models are committed so the controller
-builds without running the generator.
 
 ## Status
 
-| Phase | Scope | State |
-|-------|-------|-------|
-| 1 | Monorepo skeleton, `shared/` types + type-sync, `controller/` carried over | ✅ done |
-| 2 | Deno services: REST API + MQTT ingest worker (Postgres/MinIO/EMQX) | ✅ done |
-| 3 | Pulumi IaC + docker-compose: provider-neutral stack (EMQX, Postgres, MinIO, Keycloak, services) | ✅ done |
-| 4 | Frontend off Amplify, wired to new API/auth; full end-to-end verification | ⏳ next |
+| Area | State |
+|------|-------|
+| Monorepo skeleton, `shared/` types + type-sync, `controller/` carried over | ✅ |
+| Deno services (REST API + MQTT ingest), OIDC-discovery auth | ✅ |
+| Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
+| Service backend adapters (datastore/…); pluggable per platform | 🔜 |
+| Controller hardening: `uv`, TOML config, per-session config download | 🔜 |
+| Raspberry-Pi-OS-Lite image pipeline; AWS/Azure targets; frontend off Amplify | 🔜 later |
 
-Bring the whole stack up locally with `cd cloud/deploy && docker compose up --build`,
-or deploy it with Pulumi from `cloud/infra` (`bun install && pulumi up`).
-
-## Target architecture (provider-neutral)
-
-The former AWS-managed services are replaced by self-hostable, provider-neutral
-components deployed as containers via Pulumi's Docker provider (runs locally, on
-any VPS, or any cloud VM — no AWS account required):
-
-| Former (AWS) | Provider-neutral replacement |
-|--------------|------------------------------|
-| IoT Core (MQTT) | EMQX (self-hosted MQTT broker) |
-| Cognito | Keycloak (self-hosted OIDC) |
-| DynamoDB | PostgreSQL |
-| S3 (config bucket) | MinIO (S3-compatible) |
-| Lambda + API Gateway | Deno container services (REST API + ingest worker) |
-| IoT Device Shadow | Desired settings in Postgres + retained MQTT message |
+Verification is currently static (typecheck, unit tests, `docker compose
+config`); the running stack (`pulumi up` / `docker compose up`) is exercised on a
+host with Docker.

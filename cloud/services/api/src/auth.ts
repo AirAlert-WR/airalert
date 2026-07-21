@@ -3,19 +3,38 @@ import type { Context, Next } from "hono";
 import { authConfig } from "../../common/config.ts";
 
 /**
- * OIDC bearer-token middleware (Keycloak). Validates the `Authorization`
- * header against the issuer's JWKS. Replaces the former API Gateway Cognito
- * authorizer.
+ * Provider-neutral OIDC bearer-token middleware.
+ *
+ * Uses OIDC discovery (`<issuer>/.well-known/openid-configuration`) to find the
+ * JWKS endpoint and the authoritative issuer, so it works unchanged against
+ * FusionAuth, Cognito, Entra ID, Keycloak, etc. `OIDC_ISSUER` only needs to
+ * point at a reachable discovery endpoint.
  *
  * When `AUTH_ENABLED` is false the middleware is a no-op (local dev only).
  */
 
-const JWKS = authConfig.enabled
-    ? createRemoteJWKSet(new URL(`${authConfig.issuer.replace(/\/+$/, "")}/protocol/openid-connect/certs`))
-    : null;
+type Jwks = ReturnType<typeof createRemoteJWKSet>;
+let discovery: Promise<{ jwks: Jwks; issuer: string }> | null = null;
+
+function getDiscovery(): Promise<{ jwks: Jwks; issuer: string }> {
+    if (!discovery) {
+        discovery = (async () => {
+            const base = authConfig.issuer.replace(/\/+$/, "");
+            const res = await fetch(`${base}/.well-known/openid-configuration`);
+            if (!res.ok) throw new Error(`OIDC discovery failed: HTTP ${res.status}`);
+            const doc = await res.json() as { jwks_uri: string; issuer: string };
+            return { jwks: createRemoteJWKSet(new URL(doc.jwks_uri)), issuer: doc.issuer };
+        })();
+        // Allow retry on a failed discovery (e.g. IdP not up yet).
+        discovery.catch(() => {
+            discovery = null;
+        });
+    }
+    return discovery;
+}
 
 export async function requireAuth(c: Context, next: Next): Promise<Response | void> {
-    if (!authConfig.enabled || !JWKS) return await next();
+    if (!authConfig.enabled) return await next();
 
     const header = c.req.header("Authorization") ?? "";
     const [scheme, token] = header.split(" ");
@@ -24,8 +43,9 @@ export async function requireAuth(c: Context, next: Next): Promise<Response | vo
     }
 
     try {
-        const { payload } = await jwtVerify(token, JWKS, {
-            issuer: authConfig.issuer,
+        const { jwks, issuer } = await getDiscovery();
+        const { payload } = await jwtVerify(token, jwks, {
+            issuer,
             audience: authConfig.audience,
         });
         c.set("user", payload);

@@ -1,7 +1,13 @@
 {
-  "//": "AirAlert monorepo — Deno workspace root. The cloud/infra Pulumi program runs on Bun (Pulumi has no official Deno runtime); everything else runs on Deno.",
+  "//": "AirAlert monorepo — Deno workspace root. The Pulumi program in ./infra runs on Bun (Pulumi has no official Deno runtime) and has its own package.json; everything else runs on Deno.",
+  "nodeModulesDir": "none",
   "workspace": [
     "./shared"
+  ],
+  "exclude": [
+    "infra",
+    "node_modules",
+    "cloud/frontend"
   ],
   "imports": {
     "@airalert/shared": "./shared/src/mod.ts",

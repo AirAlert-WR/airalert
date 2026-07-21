@@ -1,0 +1,15 @@
+name: airalert
+runtime: bun
+main: infra/index.ts
+description: >-
+  AirAlert — central, provider-neutral deploy service. The whole architecture is
+  driven by Pulumi: a set of component interfaces (auth, MQTT broker, datastore,
+  object store, compute, controller delivery) with platform-native
+  implementations selected by the `platform` config (docker | aws | azure).
+config:
+  airalert:platform:
+    description: Deployment target — which platform's native components to use.
+    default: docker
+  airalert:authEnabled:
+    description: Enforce OIDC bearer auth on the API.
+    default: false

@@ -20,32 +20,29 @@ Just load the project and install all extensions recommended by the IDE assistan
 Make sure you have the following programs installed on your device:
 
 - Python >= 3.11
-- PIP
+- [uv](https://docs.astral.sh/uv/) — the dependency & environment manager
 
-For example, under a **Debian-based Linux** platform like "*RaspberryPi OS*", these programs may be installed through the following **shell command**:
+Install uv (Debian-based Linux like *RaspberryPi OS*):
 
-    sudo apt update && sudo apt install python3 python3-pip
+    sudo apt update && sudo apt install python3
+    curl -LsSf https://astral.sh/uv/install.sh | sh
 
 After a successful installation, proceed at one of the next subsections **according to your case**.
 
 #### 1. ANY platform
 
-Simply execute the **following passage** inside your shell, while setting its path to the **current folder**:
+Create the hardened virtual environment and install all Python requirements
+into it (`.venv`) with a **locked, reproducible** set of versions:
 
-    pip install .
-
-This will install all python-specific requirements.
+    uv sync
 
 #### 2. ONLY Raspberry-Pi
 
-If you want to install on a Raspberry-Pi controller (the target platform the whole application INITIALLY is created for), execute the **following line instead**:
+On a Raspberry-Pi controller (the target platform the whole application
+INITIALLY is created for), also install the hardware-only dependencies (sensor
+drivers):
 
-    pip install .[rpi]
-
-This will install all dependencies only available for this platform (e.g. some sensor hardware implementations).
-
-> !!! Attention !!!
-> use the parameter **--break-system-packages**, if necessary
+    uv sync --extra rpi
 
 ### Hardware
 
@@ -62,15 +59,15 @@ The following steps will be **shown for the Linux** plattform. But on Windows, s
 
 First of all, clone the repository and install the initial exception.
 
-Then, if necessary, obtain a certificate zip, usually possible while registering or having insight into controller properties on the frontend web page:
+Then obtain the per-session config archive — downloadable when registering a
+controller or from its properties on the frontend web page (it contains
+`config.toml`):
 
     wget [ZIP-URL] -O temp.zip && unzip temp.zip && rm temp.zip
 
-To run this application for a single time, just execute the **following code** in your command line:
+To run this application for a single time, execute it inside the uv environment:
 
-    ./main.py
-
-If it shouldn't work, please enable execution privileges for this file, using either **chmod** or some other tool.
+    uv run python main.py
 
 ### Execution on system boot
 
@@ -88,7 +85,7 @@ Add these lines to the newly created text file. **Edit the ExecStart and Working
     After=network.target
 
     [Service]
-    ExecStart=python /home/admin/IoT_controller/main.py
+    ExecStart=/home/admin/IoT_controller/.venv/bin/python main.py
     WorkingDirectory=/home/admin/IoT_controller
     StandardOutput=inherit
     StandardError=inherit
@@ -112,7 +109,10 @@ For additional checks and insights into log messages and errors, use the followi
 
 ## Configuration
 
-The central configuration file, saved under **config.ini**, consists of the sections listed below.
+The central configuration file, saved under **config.toml**, consists of the
+sections (TOML tables) listed below. The format matches the shared
+`ControllerConfig` type, so the cloud generates it and the controller reads it
+without drift.
 
 > !!!ATTENTION!!!
 > Even if not accessible or potentially incorrectly filled, the program **start normally**, without any hesitation.
