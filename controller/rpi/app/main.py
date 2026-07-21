@@ -4,6 +4,7 @@ import logging
 import time
 
 from src.utils.configuration import AbstractConfigurable, GlobalConfiguration
+from src.utils.identity import DEFAULT_ID_FILE, load_or_create_device_id
 
 from src.mqtt import MQTTManager
 from src.mqttTasks.base import AbstractMQTTTask
@@ -35,7 +36,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--config", default="config.toml",
-        help="Path to the controller config file (default: config.toml).",
+        help="Path to the broker-bootstrap config file (default: config.toml).",
+    )
+    parser.add_argument(
+        "--device-id-file", default=DEFAULT_ID_FILE,
+        help=f"Path the self-assigned device id is persisted at "
+             f"(default: {DEFAULT_ID_FILE}).",
     )
     return parser.parse_args()
 
@@ -54,8 +60,15 @@ def run_selftest() -> None:
     print(json.dumps(manager.data))
 
 
-def run(config_path: str, is_mock: bool) -> None:
-    # Load and correct the configuration
+#: Controller target reported in the registration announce.
+TARGET = "rpi"
+
+
+def run(config_path: str, is_mock: bool, device_id_file: str) -> None:
+    # Self-assign (and persist) this device's id; the cloud never hands one down.
+    device_id = load_or_create_device_id(device_id_file)
+
+    # Load and correct the configuration (broker bootstrap only)
     list_of_configurables: list[type[AbstractConfigurable]] = [MQTTManager]
     configuration = GlobalConfiguration(config_path)
     configuration.correct_configuration(list_of_configurables)
@@ -68,6 +81,8 @@ def run(config_path: str, is_mock: bool) -> None:
     manager = MQTTManager(
         config=configuration.for_configurable(MQTTManager),
         tasks=tasks,
+        device_id=device_id,
+        target=TARGET,
     )
     manager.connect()
 
@@ -83,4 +98,4 @@ if __name__ == "__main__":
     if args.selftest:
         run_selftest()
     else:
-        run(config_path=args.config, is_mock=args.mock)
+        run(config_path=args.config, is_mock=args.mock, device_id_file=args.device_id_file)

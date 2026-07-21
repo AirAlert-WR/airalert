@@ -8,7 +8,16 @@ from pydantic import ValidationError
 
 from src.mqttTasks.base import AbstractMQTTTask
 from src.utils.configuration import AbstractConfigurable
-from src.generated.models import TaskCommand
+from src.generated.models import DeviceAnnounce, TaskCommand
+
+
+# Provider-neutral MQTT contract (mirrors shared/src/mqtt.ts). The controller
+# self-registers on a shared topic and reports online/offline via a retained
+# per-device status topic (offline is delivered by the broker as the last will).
+REGISTRATION_TOPIC = "registration"
+STATUS_SEGMENT = "status"
+DEVICE_ONLINE = "online"
+DEVICE_OFFLINE = "offline"
 
 
 class MQTTManager(AbstractConfigurable):
@@ -32,23 +41,33 @@ class MQTTManager(AbstractConfigurable):
         SERVER_HOST     = "host"
         SERVER_PORT     = "port"
 
-        CLIENT_ID       = "id"
 
-
-    def __init__(self, config: dict[str,any], tasks: list[AbstractMQTTTask]) -> None:
+    def __init__(
+        self,
+        config: dict[str,any],
+        tasks: list[AbstractMQTTTask],
+        device_id: str,
+        target: str | None = None,
+    ) -> None:
         """
         Custom constructor for the class
 
-        :param config: the global configuration
+        :param config: the global configuration (broker bootstrap only)
         :param tasks: tasks to add for messaging (topics and actions)
+        :param device_id: this device's self-assigned id (MQTT client id +
+                          per-device topic prefix; not read from config)
+        :param target: controller target reported in the registration announce
         """
         # Call the super constructor
         super().__init__(config)
 
         keys = self._MQTTConfigKeys
 
-        # Saving some data to protected attributes
-        self._client_id = self._config[keys.CLIENT_ID]
+        # The device self-assigns its id (registration model); the broker
+        # bootstrap config never carries one.
+        self._client_id = device_id
+        self._target = target
+        self._status_topic = f"{self._client_id}/{STATUS_SEGMENT}"
         self._task_dictionary = {task.topic: task for task in tasks}
         self._connect_host = self._config[keys.SERVER_HOST]
         self._connect_port = self._config[keys.SERVER_PORT]
@@ -56,6 +75,15 @@ class MQTTManager(AbstractConfigurable):
         # creating and configuring the mqtt client
         self._client = mqtt.Client(
             client_id   = self._client_id,
+        )
+
+        # Last will: if the connection drops, the broker publishes our retained
+        # status as offline so the cloud can mark this device offline.
+        self._client.will_set(
+            topic   = self._status_topic,
+            payload = DEVICE_OFFLINE,
+            qos     = 1,
+            retain  = True,
         )
 
         # Setting tls connection
@@ -99,6 +127,17 @@ class MQTTManager(AbstractConfigurable):
                 # Subscribe to the task topic
                 client.subscribe(
                     topic   = self.TOPIC_TASK
+                )
+
+                # Announce ourselves so the cloud lists us as an available
+                # device (self-registration model), and mark our retained
+                # status online (the last will covers the offline case).
+                self._announce(client)
+                client.publish(
+                    topic   = self._status_topic,
+                    payload = DEVICE_ONLINE,
+                    qos     = 1,
+                    retain  = True,
                 )
 
                 # Setting this Manager instance for all tasks
@@ -166,6 +205,22 @@ class MQTTManager(AbstractConfigurable):
         self._client.on_message     = event_on_message
 
 
+    def _announce(self, client: mqtt.Client) -> None:
+        """
+        INTERNAL: publish a registration announce on the shared topic.
+
+        The payload is the shared ``DeviceAnnounce`` contract, so the cloud can
+        validate it and add this device to the "available" list.
+        """
+        announce = DeviceAnnounce(deviceId=self._client_id, target=self._target)
+        client.publish(
+            topic   = REGISTRATION_TOPIC,
+            payload = announce.model_dump_json(exclude_none=True),
+            qos     = 1,
+        )
+        logging.info(f"HINT (MQTTManager): Announced device {self._client_id}")
+
+
     def connect(self) -> None:
         """
         Method for attempting a server connection.
@@ -187,6 +242,14 @@ class MQTTManager(AbstractConfigurable):
         """
         Method for disconnecting from the client
         """
+        # Graceful shutdown: mark ourselves offline before a clean disconnect
+        # (a clean disconnect does not trigger the last will).
+        self._client.publish(
+            topic   = self._status_topic,
+            payload = DEVICE_OFFLINE,
+            qos     = 1,
+            retain  = True,
+        )
         self._client.disconnect()
 
 
@@ -256,5 +319,4 @@ class MQTTManager(AbstractConfigurable):
             keys.USE_TLS        : cls._as_bool(loaded_config.get(keys.USE_TLS, False)),
             keys.SERVER_HOST    : loaded_config.get(keys.SERVER_HOST,   "127.0.0.1"),
             keys.SERVER_PORT    : cls._as_int(loaded_config.get(keys.SERVER_PORT, 3181), 3181),
-            keys.CLIENT_ID      : loaded_config.get(keys.CLIENT_ID, ""),
         }

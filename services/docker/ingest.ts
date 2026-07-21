@@ -1,36 +1,42 @@
 import mqtt from "mqtt";
 import {
     controllerIdFromTopic,
+    DEVICE_STATUS,
+    REGISTRATION_TOPIC,
     SENSOR_TOPIC_FILTER,
     TASK_NAME_SENSOR,
     taskTopic,
+    TOPIC_SEGMENT_SENSOR,
+    TOPIC_SEGMENT_STATUS,
 } from "@airalert/shared";
-import { handleMeasurement } from "@airalert/core";
+import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
 
-import { mqttConfig } from "./config.ts";
+import { mqttConfig, registrationConfig } from "./config.ts";
 import { generateSalt, hashPassword } from "./credentials.ts";
 import { PostgresDatastore } from "./adapters/postgres.ts";
+import type { MqttCredential } from "./adapters/credential_store.ts";
 
 /**
- * MQTT ingest worker (docker adapter). Subscribes to `+/sensor`, delegates each
- * measurement to the shared `handleMeasurement` handler, and re-triggers a
- * measurement on `<id>/task` after the returned interval. Transport concerns
- * (subscribe, timers, publish) live here; the decision logic lives in core.
+ * MQTT ingest worker (docker adapter). Subscribes to device announcements
+ * (`registration`), status (`+/status`) and measurements (`+/sensor`), delegates
+ * to the shared handlers, and re-triggers `<id>/task` after the interval of the
+ * slot the device fills. Transport lives here; decisions live in core.
  */
 
 const datastore = new PostgresDatastore();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** Seed the internal MQTT service account so the broker can authenticate us. */
-async function ensureServiceAccount(): Promise<void> {
-    const salt = generateSalt();
-    const passwordHash = await hashPassword(salt, mqttConfig.password);
-    await datastore.upsertCredential({
-        username: mqttConfig.username,
-        salt,
-        passwordHash,
-        kind: "service",
-    });
+/** Seed the shared service + registration credentials the broker authenticates. */
+async function seedCredentials(): Promise<void> {
+    const accounts: Array<Pick<MqttCredential, "username" | "kind"> & { password: string }> = [
+        { username: mqttConfig.username, password: mqttConfig.password, kind: "service" },
+        { username: registrationConfig.username, password: registrationConfig.password, kind: "registration" },
+    ];
+    for (const a of accounts) {
+        const salt = generateSalt();
+        const passwordHash = await hashPassword(salt, a.password);
+        await datastore.upsertCredential({ username: a.username, salt, passwordHash, kind: a.kind });
+    }
 }
 
 function connect(): Promise<mqtt.MqttClient> {
@@ -47,37 +53,43 @@ function connect(): Promise<mqtt.MqttClient> {
     });
 }
 
+function scheduleRetrigger(client: mqtt.MqttClient, deviceId: string, afterSec: number): void {
+    const existing = timers.get(deviceId);
+    if (existing !== undefined) clearTimeout(existing);
+    const handle = setTimeout(() => {
+        timers.delete(deviceId);
+        client.publish(taskTopic(deviceId), JSON.stringify({ name: TASK_NAME_SENSOR }), { qos: 0 });
+    }, afterSec * 1000);
+    timers.set(deviceId, handle);
+}
+
 async function main() {
     await datastore.init();
-    await ensureServiceAccount();
+    await seedCredentials();
 
     const client = await connect();
-    console.log(`AirAlert ingest (docker) connected; subscribing to '${SENSOR_TOPIC_FILTER}'`);
-    await client.subscribeAsync(SENSOR_TOPIC_FILTER);
+    console.log("AirAlert ingest (docker) connected; subscribing to registration + status + sensor");
+    await client.subscribeAsync([SENSOR_TOPIC_FILTER, `+/${TOPIC_SEGMENT_STATUS}`, REGISTRATION_TOPIC]);
 
     client.on("message", async (topic, payload) => {
         try {
-            const controllerId = controllerIdFromTopic(topic);
-            if (!controllerId) return;
+            if (topic === REGISTRATION_TOPIC) {
+                await handleAnnounce(datastore, JSON.parse(payload.toString("utf-8")));
+                return;
+            }
+            const deviceId = controllerIdFromTopic(topic);
+            if (!deviceId) return;
 
-            const result = await handleMeasurement(
-                datastore,
-                controllerId,
-                JSON.parse(payload.toString("utf-8")),
-            );
-            if (!result.stored || result.retriggerAfterSec === undefined) return;
-
-            const existing = timers.get(controllerId);
-            if (existing !== undefined) clearTimeout(existing);
-            const handle = setTimeout(() => {
-                timers.delete(controllerId);
-                client.publish(
-                    taskTopic(controllerId),
-                    JSON.stringify({ name: TASK_NAME_SENSOR }),
-                    { qos: 0 },
-                );
-            }, result.retriggerAfterSec * 1000);
-            timers.set(controllerId, handle);
+            if (topic.endsWith(`/${TOPIC_SEGMENT_STATUS}`)) {
+                await setDeviceOnline(datastore, deviceId, payload.toString("utf-8") === DEVICE_STATUS.ONLINE);
+                return;
+            }
+            if (topic.endsWith(`/${TOPIC_SEGMENT_SENSOR}`)) {
+                const result = await handleMeasurement(datastore, deviceId, JSON.parse(payload.toString("utf-8")));
+                if (result.stored && result.retriggerAfterSec !== undefined) {
+                    scheduleRetrigger(client, deviceId, result.retriggerAfterSec);
+                }
+            }
         } catch (e) {
             console.error("Ingest message error:", e);
         }

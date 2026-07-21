@@ -46,6 +46,9 @@ export class EmqxComponent extends pulumi.ComponentResource {
             MQTT_URL: "mqtt://emqx:1883",
             MQTT_USERNAME: cfg.mqttServiceUser,
             MQTT_PASSWORD: cfg.mqttServicePassword,
+            // Shared registration credential (self-registration model).
+            REGISTRATION_USERNAME: cfg.registrationUser,
+            REGISTRATION_PASSWORD: cfg.registrationPassword,
         };
         this.device = {
             host: cfg.deviceMqttHost,

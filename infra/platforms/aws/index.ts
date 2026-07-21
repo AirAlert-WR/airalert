@@ -19,7 +19,8 @@ import type {
  * (dist/aws/<name>); run it before `pulumi up` on this platform.
  */
 export class AwsPlatform implements Platform {
-    private controllersTable!: aws.dynamodb.Table;
+    private devicesTable!: aws.dynamodb.Table;
+    private slotsTable!: aws.dynamodb.Table;
     private measurementsTable!: aws.dynamodb.Table;
     private bucket!: aws.s3.BucketV2;
     private thingType!: aws.iot.ThingType;
@@ -27,26 +28,32 @@ export class AwsPlatform implements Platform {
     private userPool!: aws.cognito.UserPool;
 
     datastore(): ComponentResult {
-        this.controllersTable = new aws.dynamodb.Table("controllers", {
+        this.devicesTable = new aws.dynamodb.Table("devices", {
+            billingMode: "PAY_PER_REQUEST",
+            hashKey: "id",
+            attributes: [{ name: "id", type: "S" }],
+        });
+        this.slotsTable = new aws.dynamodb.Table("slots", {
             billingMode: "PAY_PER_REQUEST",
             hashKey: "id",
             attributes: [{ name: "id", type: "S" }],
         });
         this.measurementsTable = new aws.dynamodb.Table("measurements", {
             billingMode: "PAY_PER_REQUEST",
-            hashKey: "controller_id",
+            hashKey: "device_id",
             rangeKey: "ts",
             attributes: [
-                { name: "controller_id", type: "S" },
+                { name: "device_id", type: "S" },
                 { name: "ts", type: "S" },
             ],
         });
         return {
             env: {
-                CONTROLLERS_TABLE: this.controllersTable.name,
+                DEVICES_TABLE: this.devicesTable.name,
+                SLOTS_TABLE: this.slotsTable.name,
                 MEASUREMENTS_TABLE: this.measurementsTable.name,
             },
-            resources: [this.controllersTable, this.measurementsTable],
+            resources: [this.devicesTable, this.slotsTable, this.measurementsTable],
         };
     }
 
@@ -191,7 +198,8 @@ export class AwsPlatform implements Platform {
                             "dynamodb:Query",
                         ],
                         Resource: [
-                            this.controllersTable.arn,
+                            this.devicesTable.arn,
+                            this.slotsTable.arn,
                             this.measurementsTable.arn,
                         ],
                     },
@@ -276,10 +284,19 @@ export class AwsPlatform implements Platform {
             "function": fn.name,
             principal: "iot.amazonaws.com",
         });
+        // Measurements from any device.
         new aws.iot.TopicRule("measurements", {
             name: "AirAlertMeasurementListener",
             enabled: true,
-            sql: "SELECT topic() as id, * as data FROM '+/sensor'",
+            sql: "SELECT topic() as topic, * as payload FROM '+/sensor'",
+            sqlVersion: "2016-03-23",
+            lambdas: [{ functionArn: fn.arn }],
+        });
+        // Device self-registration announcements.
+        new aws.iot.TopicRule("registration", {
+            name: "AirAlertRegistrationListener",
+            enabled: true,
+            sql: "SELECT topic() as topic, * as payload FROM 'registration'",
             sqlVersion: "2016-03-23",
             lambdas: [{ functionArn: fn.arn }],
         });

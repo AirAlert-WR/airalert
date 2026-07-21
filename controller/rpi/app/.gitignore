@@ -1,3 +1,7 @@
+# AirAlert runtime state (self-assigned device id + fetched broker bootstrap)
+device_id
+config.toml
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]

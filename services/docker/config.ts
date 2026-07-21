@@ -22,28 +22,31 @@ export const dbConfig = {
     url: env("DATABASE_URL", "postgres://airalert:airalert@localhost:5432/airalert"),
 };
 
+/** MQTT service account (the ingest worker). */
 export const mqttConfig = {
     url: env("MQTT_URL", "mqtt://localhost:1883"),
     username: env("MQTT_USERNAME", "airalert-service"),
     password: env("MQTT_PASSWORD", "airalert-service"),
 };
 
-export const storageConfig = {
-    endpoint: env("S3_ENDPOINT", "http://localhost:9000"),
-    publicEndpoint: env("S3_PUBLIC_ENDPOINT", env("S3_ENDPOINT", "http://localhost:9000")),
-    region: env("S3_REGION", "us-east-1"),
-    bucket: env("S3_BUCKET", "airalertcconfigbucket"),
-    accessKeyId: env("S3_ACCESS_KEY_ID", "airalert"),
-    secretAccessKey: env("S3_SECRET_ACCESS_KEY", "airalert"),
-    forcePathStyle: envBool("S3_FORCE_PATH_STYLE", true),
+/**
+ * Shared **registration** credential every device carries in its broker
+ * bootstrap. Devices connect with it and self-announce; an operator approves by
+ * assigning the device to a slot.
+ */
+export const registrationConfig = {
+    username: env("REGISTRATION_USERNAME", "airalert-device"),
+    password: env("REGISTRATION_PASSWORD", "airalert-device"),
 };
 
+/** How a device reaches the broker — written into the bootstrap config. */
 export const deviceMqtt = {
     host: env("DEVICE_MQTT_HOST", "localhost"),
     port: envInt("DEVICE_MQTT_PORT", 1883),
     useTls: envBool("DEVICE_MQTT_USE_TLS", false),
 };
 
+/** OIDC (Keycloak/FusionAuth/…) settings for validating API bearer tokens. */
 export const authConfig = {
     enabled: envBool("AUTH_ENABLED", true),
     issuer: env("OIDC_ISSUER", "http://localhost:9011"),
