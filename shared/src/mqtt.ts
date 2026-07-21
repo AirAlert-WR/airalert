@@ -18,6 +18,15 @@ import { DataAirQualitySchema } from "./data.ts";
 export const TOPIC_SEGMENT_SENSOR = "sensor";
 /** Topic segment the cloud sends task commands on. */
 export const TOPIC_SEGMENT_TASK = "task";
+/** Topic segment carrying a device's retained online/offline status (LWT). */
+export const TOPIC_SEGMENT_STATUS = "status";
+
+/** Shared topic every device announces itself on; the cloud subscribes to it. */
+export const REGISTRATION_TOPIC = "registration";
+
+/** Retained per-device status values (offline is set via the MQTT last will). */
+export const DEVICE_STATUS = { ONLINE: "online", OFFLINE: "offline" } as const;
+export type DeviceStatus = typeof DEVICE_STATUS[keyof typeof DEVICE_STATUS];
 
 /** Task name that instructs a controller to perform a measurement cycle. */
 export const TASK_NAME_SENSOR = "sensor";
@@ -30,6 +39,11 @@ export function sensorTopic(controllerId: string): string {
 /** Build the downlink topic the cloud sends task commands to a controller on. */
 export function taskTopic(controllerId: string): string {
     return `${controllerId}/${TOPIC_SEGMENT_TASK}`;
+}
+
+/** Build the retained status topic for a device (online/offline). */
+export function statusTopic(deviceId: string): string {
+    return `${deviceId}/${TOPIC_SEGMENT_STATUS}`;
 }
 
 /** Wildcard filter the cloud ingest worker subscribes to for all controllers. */

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, conint, constr
+from pydantic import BaseModel, ConfigDict, Field, RootModel, conint, constr
 
 
 
@@ -104,3 +104,44 @@ class DesiredControllerState(BaseModel):
         extra='forbid',
     )
     settings: Settings
+
+
+class DeviceAnnounce(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    deviceId: constr(min_length=1)
+    target: str | None = None
+    firmware: str | None = None
+
+
+class MutableSlotSettings(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    name: constr(min_length=1)
+    interval: conint(ge=10, gt=0)
+
+
+class DeviceId(RootModel[constr(min_length=1)]):
+    root: constr(min_length=1)
+
+
+class Device(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: DeviceId
+    target: str | None
+    lastSeenISO: constr(min_length=1)
+    online: bool
+
+
+class Slot(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    id: constr(min_length=1)
+    name: constr(min_length=1)
+    interval: conint(ge=10, gt=0)
+    deviceId: DeviceId | None

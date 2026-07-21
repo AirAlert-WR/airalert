@@ -9,7 +9,9 @@ The **single source of truth** for domain types shared between the cloud
 |------|----------|
 | `src/data.ts` | Air-quality measurement types (`DataAirQuality`, stored/entry variants) |
 | `src/controller.ts` | Cloud-side controller settings + the device-local TOML config (`ControllerConfig`) |
-| `src/mqtt.ts` | Provider-neutral MQTT contract: topics, the `sensor` measurement payload, the `task` command envelope, desired-state |
+| `src/device.ts` | Physical device: self-assigned id, MQTT announce payload, tracked `Device` |
+| `src/slot.ts` | Virtual slot: cloud-side settings + the assigned device (decouples logical config from hardware) |
+| `src/mqtt.ts` | Provider-neutral MQTT contract: topics (`sensor`/`task`/`status`, `registration`), envelopes, desired-state |
 | `src/errors.ts` | Provider-neutral application errors (status-code carrying) |
 | `src/validate.ts` | Zod parse helpers |
 | `src/mod.ts` | Barrel export |

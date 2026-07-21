@@ -27,6 +27,8 @@ import {
     MutableControllerCloudSettingsSchema,
 } from "../src/controller.ts";
 import { DesiredControllerStateSchema, TaskCommandSchema } from "../src/mqtt.ts";
+import { DeviceAnnounceSchema, DeviceSchema } from "../src/device.ts";
+import { MutableSlotSettingsSchema, SlotSchema } from "../src/slot.ts";
 
 /** Every schema that becomes part of the cross-language contract. */
 const SCHEMAS: Record<string, ZodTypeAny> = {
@@ -39,6 +41,10 @@ const SCHEMAS: Record<string, ZodTypeAny> = {
     ControllerConfig: ControllerConfigSchema,
     TaskCommand: TaskCommandSchema,
     DesiredControllerState: DesiredControllerStateSchema,
+    DeviceAnnounce: DeviceAnnounceSchema,
+    Device: DeviceSchema,
+    MutableSlotSettings: MutableSlotSettingsSchema,
+    Slot: SlotSchema,
 };
 
 // Resolve paths relative to the repo root (this file lives in shared/scripts).

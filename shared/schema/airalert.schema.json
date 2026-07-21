@@ -226,6 +226,107 @@
         "settings"
       ],
       "additionalProperties": false
+    },
+    "DeviceAnnounce": {
+      "type": "object",
+      "properties": {
+        "deviceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string"
+        },
+        "firmware": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "deviceId"
+      ],
+      "additionalProperties": false
+    },
+    "Device": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/DeviceAnnounce/properties/deviceId"
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lastSeenISO": {
+          "type": "string",
+          "minLength": 1
+        },
+        "online": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "target",
+        "lastSeenISO",
+        "online"
+      ],
+      "additionalProperties": false
+    },
+    "MutableSlotSettings": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "interval": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 10
+        }
+      },
+      "required": [
+        "name",
+        "interval"
+      ],
+      "additionalProperties": false
+    },
+    "Slot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "interval": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "minimum": 10
+        },
+        "deviceId": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DeviceAnnounce/properties/deviceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "interval",
+        "deviceId"
+      ],
+      "additionalProperties": false
     }
   }
 }
