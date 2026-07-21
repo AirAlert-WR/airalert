@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_AIRALERTRS_PATH/package/airalert-rs/Config.in"

@@ -68,15 +68,18 @@ by the env vars Pulumi injects, so the same service image runs on every target.
 ## Type synchronisation (cloud ⇄ controller)
 
 MQTT payload and config types are defined **once** as Zod schemas in
-`shared/src`, then generated for the controller:
+`shared/src`, then generated for every controller language:
 
 ```
-shared/src/*.ts  ──►  shared/schema/airalert.schema.json  ──►  controller/rpi/app/src/generated/models.py
-   (Zod, SSOT)          (JSON Schema, language-neutral)          (Pydantic v2 models)
+shared/src/*.ts ─┬─► shared/schema/airalert.schema.json ──────────► controller/rpi/app/src/generated/models.py
+  (Zod, SSOT)    │      (JSON Schema, language-neutral)                (Pydantic v2 models, committed)
+                 └─► shared/schema/airalert.controller.schema.json ─► controller/rpi-rs (typify @ cargo build)
+                        (flat MQTT wire subset)                          (Rust structs, generated in build.rs)
 ```
 
 Regenerate with `deno task gen:types` (needs `datamodel-code-generator` for the
-Python step). Both generated artifacts are committed.
+Python step). The JSON Schemas + Python models are committed; the Rust models
+are generated at `cargo build` from the committed controller schema.
 
 ## Deploy
 
@@ -123,7 +126,9 @@ adapter reads its connection settings from the same env vars the services use.
 | Frontend off Amplify → SolidJS + Vite + Kobalte + Corvu (on Deno), OIDC + shared Zod | ✅ |
 | Registration model: self-id + MQTT announce/LWT, virtual slots, devices+slots UI | ✅ |
 | Admin CLI: portable-instance backup/restore/export/import over the ports | ✅ |
-| Raspberry-Pi-OS-Lite image pipeline; Rust controller base; Azure target | 🔜 later |
+| Pi image pipeline (Buildroot) + first-boot fetch + token-gated bootstrap; thin Nix | ✅ |
+| Rust controller base (`rpi-rs`): typify type-sync, registration model, mock sensors | ✅ (gradual) |
+| Azure target; real Rust sensor drivers; NixOS Podman module | 🔜 later |
 
 Verification is currently static (typecheck, unit tests); the running stack
 (`pulumi up`) is exercised on a host with Docker.

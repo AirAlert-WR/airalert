@@ -1,0 +1,55 @@
+# AirAlert Raspberry Pi controller (Rust base) — Buildroot defconfig.
+# Built via ../build.sh (make airalert_rpi_rs_defconfig). Same RPi target as the
+# Python image, but a single static Rust binary instead of a Python runtime, so
+# the rootfs is far smaller. First-boot config fetch uses wget (no Python).
+
+# Architecture
+BR2_aarch64=y
+BR2_cortex_a53=y
+
+# System — BusyBox init, minimal
+BR2_TARGET_GENERIC_HOSTNAME="airalert-rs"
+BR2_TARGET_GENERIC_ISSUE="AirAlert IoT controller (Rust)"
+BR2_INIT_BUSYBOX=y
+BR2_SYSTEM_DHCP="eth0"
+BR2_TARGET_GENERIC_ROOT_PASSWD="airalert"
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_AIRALERTRS_PATH)/board/airalert/rpi-rs/rootfs-overlay"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_AIRALERTRS_PATH)/board/airalert/rpi-rs/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="board/raspberrypi/post-image.sh"
+BR2_ROOTFS_POST_SCRIPT_ARGS="--add-miniuart-bt-overlay"
+
+# Kernel — pin an exact commit before a release build.
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_GIT=y
+BR2_LINUX_KERNEL_CUSTOM_REPO_URL="https://github.com/raspberrypi/linux.git"
+BR2_LINUX_KERNEL_CUSTOM_REPO_VERSION="rpi-6.6.y"
+BR2_LINUX_KERNEL_DEFCONFIG="bcm2711"
+BR2_LINUX_KERNEL_DTS_SUPPORT=y
+BR2_LINUX_KERNEL_INTREE_DTS_NAME="broadcom/bcm2711-rpi-4-b broadcom/bcm2837-rpi-3-b"
+BR2_LINUX_KERNEL_NEEDS_HOST_OPENSSL=y
+
+# Firmware / bootloader
+BR2_PACKAGE_RPI_FIRMWARE=y
+BR2_PACKAGE_RPI_FIRMWARE_DEFAULT=y
+BR2_PACKAGE_RPI_FIRMWARE_CONFIG_FILE="$(BR2_EXTERNAL_AIRALERTRS_PATH)/board/airalert/rpi-rs/config.txt"
+
+# Networking + TLS fetch (wget over HTTPS for first-boot provisioning)
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_RPI_WIFI_FIRMWARE=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+BR2_PACKAGE_WGET=y
+BR2_PACKAGE_DROPBEAR=y
+
+# The AirAlert Rust controller (single static binary)
+BR2_PACKAGE_AIRALERT_RS=y
+
+# Filesystem
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="128M"
+
+# Host tools for image assembly
+BR2_PACKAGE_HOST_DOSFSTOOLS=y
+BR2_PACKAGE_HOST_GENIMAGE=y
+BR2_PACKAGE_HOST_MTOOLS=y

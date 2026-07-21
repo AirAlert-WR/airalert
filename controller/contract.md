@@ -1,9 +1,13 @@
 # Controller target contract
 
-Each subdirectory of `controller/` (e.g. `rpi/`) is a **controller target** — a
-self-contained substack of the monorepo, possibly in its own language, with its
-own toolchain. Targets differ inside but expose the **same external interface**,
-so the cloud and tooling treat every target identically.
+Each subdirectory of `controller/` is a **controller target** — a self-contained
+substack of the monorepo, possibly in its own language, with its own toolchain.
+Targets differ inside but expose the **same external interface**, so the cloud
+and tooling treat every target identically.
+
+Current targets: `rpi/` (Python) and `rpi-rs/` (Rust base). Both run the same
+registration model and share the generated wire types; the Rust base takes over
+from Python gradually (path A).
 
 ## Layout (every target)
 

@@ -1,0 +1,9 @@
+config BR2_PACKAGE_AIRALERT_RS
+	bool "airalert-rs"
+	depends on BR2_PACKAGE_HOST_RUSTC_TARGET_ARCH_SUPPORTS
+	select BR2_PACKAGE_HOST_RUSTC
+	help
+	  AirAlert IoT controller — Rust base. A single static binary at
+	  /usr/bin/airalert-rpi-rs, built from controller/rpi-rs/app via Buildroot's
+	  cargo package infrastructure. No language runtime is needed on the target,
+	  so the image is much smaller than the Python one.
