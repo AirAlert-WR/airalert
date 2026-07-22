@@ -8,6 +8,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
 
+// Image tags + kickstart are the Pulumi-free SSOT (also read by the Nix generator).
+export { FUSIONAUTH_KICKSTART, IMAGES } from "./images.ts";
+
 const c = new pulumi.Config();
 
 /** Absolute path to the repo root (Docker build context). */
@@ -22,27 +25,6 @@ export function platformFor(module: string): Platform {
     return (c.get(`${module}Platform`) ?? globalPlatform) as Platform;
 }
 
-/** Container image tags — single source of truth (both deploy and the NixOS stack). */
-export const IMAGES = {
-    postgres: "postgres:16-alpine",
-    emqx: "emqx/emqx:5.8",
-    fusionauth: "fusionauth/fusionauth-app:1.53.1",
-    minio: "minio/minio:latest",
-    api: "airalert/api:latest",
-    ingest: "airalert/ingest:latest",
-} as const;
-
-/** FusionAuth kickstart provisioning — shared by the auth deploy + the Nix generator. */
-export const FUSIONAUTH_KICKSTART = {
-    adminEmail: "admin@airalert.local",
-    adminPassword: "admin",
-    apiKey: "airalert-bootstrap-key-change-me",
-    applicationId: "e9fdb985-9173-4e01-9d73-ac2d60d1dc8e",
-    redirectUris: ["http://localhost:5173/*", "http://localhost:8000/*"],
-    originUris: ["http://localhost:5173", "http://localhost:8000"],
-    logoutUrl: "http://localhost:5173",
-};
-
 /** Stack configuration with dev-friendly defaults (override via `pulumi config set`). */
 export const cfg = {
     globalPlatform,
@@ -51,11 +33,6 @@ export const cfg = {
     pgUser: c.get("pgUser") ?? "airalert",
     pgPassword: c.get("pgPassword") ?? "airalert",
     pgDb: c.get("pgDb") ?? "airalert",
-
-    // MinIO / S3
-    minioUser: c.get("minioUser") ?? "airalert",
-    minioPassword: c.get("minioPassword") ?? "airalert123",
-    bucket: c.get("bucket") ?? "airalertcconfigbucket",
 
     // MQTT service account (broker credentials for the ingest worker)
     mqttServiceUser: c.get("mqttServiceUser") ?? "airalert-service",
@@ -75,8 +52,6 @@ export const cfg = {
     apiPort: c.getNumber("apiPort") ?? 8000,
     frontendPort: c.getNumber("frontendPort") ?? 8080,
     mqttPort: c.getNumber("mqttPort") ?? 1883,
-    minioPort: c.getNumber("minioPort") ?? 9000,
-    minioConsolePort: c.getNumber("minioConsolePort") ?? 9001,
     authPort: c.getNumber("authPort") ?? 9011,
     emqxDashboardPort: c.getNumber("emqxDashboardPort") ?? 18083,
 

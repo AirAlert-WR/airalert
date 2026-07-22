@@ -7,64 +7,70 @@ This repo consolidates the three former repositories
 ([`server_repository`](https://github.com/AirAlert-WR/server_repository),
 [`web_panel`](https://github.com/AirAlert-WR/web_panel),
 [`IoT_controller`](https://github.com/AirAlert-WR/IoT_controller)) into one and
-is driven end-to-end by **Pulumi**: a set of component interfaces (auth, MQTT
-broker, datastore, object store, compute) with **platform-native**
-implementations selected per stack.
+is driven end-to-end by **Pulumi**: `stack.ts` composes a set of self-contained
+modules (datastore, broker, auth, compute, frontend) with **platform-native**
+implementations selected **per module**.
 
 ## Layout
 
 ```
 airalert/
 ├── Pulumi.yaml, package.json   # central Pulumi deploy — runs on Bun, at the root
-├── infra/                      # DEPLOY (Bun): platform abstraction + config-as-code
-│   ├── interfaces.ts           #   Platform: datastore·objectStore·broker·auth·compute
-│   └── platforms/{docker,…}    #   native infra per target (images, containers, gen'd config)
-├── core/                       # DOMAIN (Deno): ports + handlers — no framework/driver/SDK
-│   ├── ports.ts                #   Datastore·ObjectStore ports the handlers depend on
-│   └── handlers/               #   business logic (controllers, data, ingest)
-├── services/                   # RUNTIME (Deno): per-platform entrypoints + adapters
-│   ├── docker/                 #   Hono API + MQTT ingest + Postgres/MinIO adapters
-│   └── aws/                    #   Lambda entrypoints + DynamoDB/S3/IoT adapters
-├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema → Python)
-├── frontend/                   # web dashboard (Deno + Vite + SolidJS + Kobalte + Corvu)
-└── controller/                 # device targets (rpi = Python/uv) — uniform contract, app+prep+image each
+├── stack.ts                    # COMPOSE (Bun): picks a platform per module + wires them
+├── modules/                    # one folder per service — its whole vertical slice:
+│   ├── contract.ts, config.ts  #   deploy contract (Deploy·DeployTable) + central config
+│   ├── images.ts, podman.ts    #   Pulumi-free SSOT: image tags + the NixOS/Podman view
+│   └── <service>/
+│       ├── module.ts           #   neutral contract: port/ENV/descriptor (no framework)
+│       ├── runtime/            #   the service itself (Deno adapters, SPA, …)
+│       └── deploy/{docker,aws} #   Pulumi Deploy per platform (docker is the fallback)
+├── core/                       # DOMAIN (Deno): handlers — no framework/driver/SDK
+│   └── handlers/               #   business logic (devices, slots, data, ingest)
+├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema)
+└── controller/                 # device firmware — Rust workspace (rpi, esp32); built out-of-band
 ```
 
-Three layers keep the design cloud-native and portable: **`core/`** holds the
-platform-agnostic business logic behind ports; **`services/<platform>`** provides
-the runtime adapters + entrypoint (docker uses Hono + Postgres/MinIO; AWS will use
-Lambda + DynamoDB); **`infra/`** provisions each platform's native infrastructure
-and wires the two together. The same handlers run everywhere.
+A module owns its whole vertical slice. **`module.ts`** is the neutral contract
+(the runtime port, the ENV bind points, the descriptor) with zero framework
+dependencies, so handlers, runtime adapters and deploy all import it without
+inheriting Pulumi. **`runtime/`** is the service (docker uses Hono + Postgres;
+AWS uses Lambda + DynamoDB). **`deploy/<platform>.ts`** provisions that platform's
+native resources. `stack.ts` reads each module's descriptor, picks a platform,
+and threads the env + non-env exports + dependencies from one module to the next.
+The same `core/` handlers run everywhere.
 
 ## Runtimes
 
 Everything runs on **[Deno](https://deno.com/)** — the `shared/` type package,
-the services, tooling, and the `frontend/` (Vite executes under Deno).
+`core/`, the modules' `runtime/`, tooling, and the frontend SPA (Vite executes
+under Deno).
 
-The **one exception** is the Pulumi program at the repo root (`infra/`): Pulumi
-has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)),
+The **one exception** is the Pulumi program (`stack.ts` + `modules/**/deploy`):
+Pulumi has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)),
 so it runs on **[Bun](https://bun.sh/)**. Its `package.json` lives at the root;
-Deno's config coexists via `deno.json` (`nodeModulesDir: none`, `infra` excluded).
+Deno's config coexists via `deno.json` (`nodeModulesDir: none`).
 
 The controller is a **Rust** workspace (`controller/`): a shared `no_std` core
-plus one crate per hardware target (`rpi`, `esp32`).
+plus one crate per hardware target (`rpi`, `esp32`). It is built out-of-band
+(Nix devshell + `xtask` + git hooks), never during `pulumi up` — build ≠ deploy.
 
 ## Platform abstraction
 
-`infra/interfaces.ts` defines the contracts; each target under
-`infra/platforms/` implements them with that platform's native services. Select
-the target with `pulumi config set airalert:platform <name>`.
+Each module's `deploy/` provides a `DeployTable` — one `Deploy` per platform,
+with docker as the default and fallback (docker runs everywhere, including cloud
+VMs). Choose per module with `pulumi config set airalert:<module>Platform <name>`,
+or set a global default with `airalert:platform`.
 
-| Component | docker (self-hosted) | aws | azure *(planned)* |
+| Module | docker (self-hosted) | aws | azure *(planned)* |
 |-----------|----------------------|-----------------|-------------------|
-| Auth (OIDC) | FusionAuth | Cognito | Entra ID |
-| MQTT broker | EMQX | IoT Core | IoT Hub |
-| Datastore | PostgreSQL | DynamoDB | Cosmos DB |
-| Object store | MinIO | S3 | Blob Storage |
-| Compute | Docker containers | ECS/Fargate | Container Apps |
+| auth (OIDC) | FusionAuth | Cognito | Entra ID |
+| broker (MQTT) | EMQX | IoT Core | IoT Hub |
+| datastore | PostgreSQL | DynamoDB | Cosmos DB |
+| compute | Docker containers | Lambda + API GW | Container Apps |
+| frontend | nginx (built SPA) | *(S3 + CloudFront)* | Static Web Apps |
 
-The Deno services stay a single codebase; their backends are chosen at runtime
-by the env vars Pulumi injects, so the same service image runs on every target.
+The Deno runtime stays a single codebase; each module's backend is chosen at
+runtime by the env vars its deploy injects, so the same image runs on every target.
 
 ## Type synchronisation (cloud ⇄ controller)
 
@@ -122,9 +128,10 @@ adapter reads its connection settings from the same env vars the services use.
 |------|-------|
 | Monorepo skeleton, `shared/` types + cross-language type-sync | ✅ |
 | Deno services (REST API + MQTT ingest), OIDC-discovery auth | ✅ |
-| Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres, MinIO) | ✅ |
+| Central Pulumi/Bun at root + platform abstraction; **docker** target (FusionAuth, EMQX, Postgres) | ✅ |
 | Config-as-code (deploy config generated from TS); Pulumi-only orchestration | ✅ |
-| Cloud-native reshape: business logic behind ports (`core/`), docker runtime adapters (`services/docker`) | ✅ |
+| Cloud-native reshape: business logic behind ports (`core/`), runtime adapters per module | ✅ |
+| Module-focused restructure: `modules/<service>/{module,runtime,deploy}` composed by `stack.ts` | ✅ |
 | AWS reference target: same handlers on Lambda · API GW · DynamoDB · Cognito · IoT Core | ✅ (static) |
 | Frontend off Amplify → SolidJS + Vite + Kobalte + Corvu (on Deno), OIDC + shared Zod | ✅ |
 | Registration model: self-id + MQTT announce/LWT, virtual slots, devices+slots UI | ✅ |

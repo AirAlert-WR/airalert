@@ -1,13 +1,12 @@
 {
-  "//": "AirAlert monorepo — Deno workspace root. The Pulumi program in ./infra runs on Bun (Pulumi has no official Deno runtime) and has its own package.json; everything else runs on Deno.",
+  "//": "AirAlert monorepo — Deno workspace root. The Pulumi program (stack.ts + modules/**/deploy) runs on Bun (Pulumi has no official Deno runtime) and uses the root package.json; everything else (core, modules/**/runtime, admin) runs on Deno.",
   "nodeModulesDir": "none",
   "workspace": [
     "./shared",
     "./core"
   ],
   "exclude": [
-    "infra",
-    "frontend",
+    "modules/frontend/runtime",
     "node_modules"
   ],
   "imports": {
@@ -15,6 +14,7 @@
     "@airalert/shared/": "./shared/src/",
     "@airalert/core": "./core/mod.ts",
     "@airalert/core/": "./core/",
+    "@airalert/modules/": "./modules/",
     "zod": "npm:zod@^3.23.8",
     "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1",
     "hono": "npm:hono@^4.6.0",
@@ -31,11 +31,11 @@
   },
   "tasks": {
     "gen:types": "deno run -A shared/scripts/generate.ts",
-    "build:aws": "deno run -A services/aws/build.ts",
-    "check": "deno check core/mod.ts services/docker/api.ts services/docker/ingest.ts admin/cli.ts",
+    "build:aws": "deno run -A modules/compute/runtime/aws/build.ts",
+    "check": "deno check core/mod.ts modules/compute/runtime/docker/api.ts modules/compute/runtime/docker/ingest.ts modules/compute/runtime/aws/api.ts modules/compute/runtime/aws/ingest.ts admin/cli.ts",
     "test": "deno test -A core",
-    "api": "deno run -A --watch services/docker/api.ts",
-    "ingest": "deno run -A --watch services/docker/ingest.ts",
+    "api": "deno run -A --watch modules/compute/runtime/docker/api.ts",
+    "ingest": "deno run -A --watch modules/compute/runtime/docker/ingest.ts",
     "admin": "deno run -A admin/cli.ts"
   },
   "fmt": {

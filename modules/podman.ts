@@ -1,17 +1,19 @@
 /**
  * Config-as-code description of the containerised docker/**Podman** stack.
  *
- * This is the single declarative description of the services the docker platform
- * runs (Postgres, EMQX, FusionAuth, api, ingest). The Pulumi components import
- * {@link IMAGES} from here, and the NixOS module generator (`nix/generate-stack.ts`)
- * renders this same descriptor into a `virtualisation.oci-containers` attrset —
- * so a NixOS host can embed the exact stack Pulumi otherwise deploys.
+ * The single declarative description of the services the docker platform runs
+ * (Postgres, EMQX, FusionAuth, api, ingest). The NixOS module generator
+ * (`nix/generate-stack.ts`) renders this descriptor into a
+ * `virtualisation.oci-containers` attrset — so a NixOS host can embed the exact
+ * stack the Pulumi docker deploy otherwise produces (Docker → Podman).
  *
- * It reads plain env vars (defaults mirror `infra/config.ts`) so it stays free
- * of the Pulumi runtime and can be evaluated standalone by the generator. The
- * NixOS deployment is configured via these env vars / the module options, not
+ * It reads plain env vars (defaults mirror `modules/config.ts`) and pulls image
+ * tags + kickstart from the Pulumi-free SSOT (`modules/images.ts`), so it stays
+ * free of the Pulumi runtime and can be evaluated standalone by the generator.
+ * The NixOS deployment is configured via these env vars / module options, not
  * via `pulumi config`.
  */
+import { IMAGES } from "./images.ts";
 
 const str = (key: string, fallback: string): string => process.env[key] ?? fallback;
 const num = (key: string, fallback: number): number => {
@@ -21,27 +23,6 @@ const num = (key: string, fallback: number): number => {
 const bool = (key: string, fallback: boolean): boolean => {
     const v = process.env[key];
     return v === undefined ? fallback : ["1", "true", "yes", "on"].includes(v.toLowerCase());
-};
-
-/** Container image tags — the single source of truth for every platform view. */
-export const IMAGES = {
-    postgres: "postgres:16-alpine",
-    emqx: "emqx/emqx:5.8",
-    fusionauth: "fusionauth/fusionauth-app:1.53.1",
-    minio: "minio/minio:latest",
-    api: "airalert/api:latest",
-    ingest: "airalert/ingest:latest",
-} as const;
-
-/** FusionAuth kickstart provisioning — shared by the Pulumi component and the Nix generator. */
-export const FUSIONAUTH_KICKSTART = {
-    adminEmail: "admin@airalert.local",
-    adminPassword: "admin",
-    apiKey: "airalert-bootstrap-key-change-me",
-    applicationId: "e9fdb985-9173-4e01-9d73-ac2d60d1dc8e",
-    redirectUris: ["http://localhost:5173/*", "http://localhost:8000/*"],
-    originUris: ["http://localhost:5173", "http://localhost:8000"],
-    logoutUrl: "http://localhost:5173",
 };
 
 /** A single container in the Podman stack. */
@@ -59,7 +40,7 @@ export interface PodmanService {
     cmd?: string[];
 }
 
-// --- Values (env-or-default; defaults mirror infra/config.ts) ---
+// --- Values (env-or-default; defaults mirror modules/config.ts) ---
 const pgUser = str("PG_USER", "airalert");
 const pgPassword = str("PG_PASSWORD", "airalert");
 const pgDb = str("PG_DB", "airalert");
