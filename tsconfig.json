@@ -1,4 +1,5 @@
 {
+  "//": "Bun/Pulumi (deploy) side. Covers the legacy infra/ program and the new modules/ deploy code (config, contract, each module's deploy/). The neutral module.ts and Deno runtime/ live outside — they type-check under Deno.",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -9,7 +10,12 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "lib": ["ES2022"],
-    "types": ["node", "bun"]
+    "types": ["node", "bun"],
+    "baseUrl": ".",
+    "paths": {
+      "@airalert/shared": ["shared/src/mod.ts"],
+      "@airalert/shared/*": ["shared/src/*"]
+    }
   },
-  "include": ["infra/**/*.ts"]
+  "include": ["infra/**/*.ts", "modules/config.ts", "modules/contract.ts", "modules/**/deploy/**/*.ts"]
 }
