@@ -7,7 +7,7 @@ export default defineConfig({
     resolve: {
         alias: {
             // Reuse the monorepo's single source of truth for domain types.
-            "@airalert/shared": fileURLToPath(new URL("../../../shared/src/mod.ts", import.meta.url)),
+            "@airalert/shared": fileURLToPath(new URL("../../../../shared/src/mod.ts", import.meta.url)),
         },
     },
     server: { port: 5173 },

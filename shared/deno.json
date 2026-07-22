@@ -1,10 +1,15 @@
 {
   "name": "@airalert/shared",
   "version": "0.1.0",
+  "//": "The single source of truth (Zod domain types). Owns its own deps so any workspace member importing @airalert/shared resolves them here — not the root.",
   "exports": {
     ".": "./src/mod.ts",
     "./data": "./src/data.ts",
     "./controller": "./src/controller.ts",
     "./mqtt": "./src/mqtt.ts"
+  },
+  "imports": {
+    "zod": "npm:zod@^3.23.8",
+    "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1"
   }
 }

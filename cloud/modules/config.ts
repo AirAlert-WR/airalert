@@ -14,8 +14,10 @@ export { FUSIONAUTH_KICKSTART, IMAGES } from "./images.ts";
 const c = new pulumi.Config();
 
 /** Absolute path to the repo root (Docker build context). */
-const here = dirname(fileURLToPath(import.meta.url)); // modules/
-export const repoRoot = resolve(here, "..");
+const here = dirname(fileURLToPath(import.meta.url)); // cloud/modules/
+// Repo root (parent of cloud/) — the Docker build context, because shared/ lives
+// outside cloud/ and the service images need it alongside cloud/.
+export const repoRoot = resolve(here, "../..");
 
 /** Global default platform (override per module below). */
 export const globalPlatform = (c.get("platform") ?? DEFAULT_PLATFORM) as Platform;

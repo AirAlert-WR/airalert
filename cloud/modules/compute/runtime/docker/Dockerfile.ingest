@@ -1,0 +1,15 @@
+# Build context = repository root (shared/ lives outside cloud/, the image needs both).
+FROM denoland/deno:2.1.4
+
+WORKDIR /app
+
+# The Deno workspace: root glue + the two members (shared owns zod, cloud owns the rest).
+COPY deno.json ./
+COPY shared ./shared
+COPY cloud/deno.json ./cloud/deno.json
+COPY cloud/core ./cloud/core
+COPY cloud/modules ./cloud/modules
+
+RUN deno cache cloud/modules/compute/runtime/docker/ingest.ts
+
+CMD ["run", "-A", "cloud/modules/compute/runtime/docker/ingest.ts"]

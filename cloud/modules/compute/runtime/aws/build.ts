@@ -12,7 +12,10 @@ import { denoPlugins } from "jsr:@luca/esbuild-deno-loader@^0.11.0";
 import { fileURLToPath } from "node:url";
 
 const here = new URL(".", import.meta.url);
-const configPath = fileURLToPath(new URL("../../../../deno.json", here));
+// The workspace-root deno.json (5 levels up): the deno loader resolves the
+// members (shared owns zod; cloud owns core + aws-sdk) from the root. The bundle
+// lands in cloud/dist/aws (4 up), which the aws deploy references relative to cloud/.
+const configPath = fileURLToPath(new URL("../../../../../deno.json", here));
 
 for (const name of ["api", "ingest"] as const) {
     await esbuild.build({
