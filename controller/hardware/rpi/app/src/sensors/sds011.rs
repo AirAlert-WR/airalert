@@ -32,7 +32,8 @@ impl Sds011 {
     /// Read the next valid report frame, returning `(pm2_5, pm10)` in µg/m³.
     fn read_frame(&mut self) -> Result<(f64, f64), SensorError> {
         let read = |port: &mut dyn serialport::SerialPort, buf: &mut [u8]| {
-            port.read_exact(buf).map_err(|e| SensorError(format!("SDS011 read: {e}")))
+            port.read_exact(buf)
+                .map_err(|e| SensorError(format!("SDS011 read: {e}")))
         };
         let mut byte = [0u8; 1];
         // Bounded scan for the AA C0 header, then the 8 remaining bytes.
@@ -56,7 +57,9 @@ impl Sds011 {
             let pm10 = u16::from_le_bytes([buf[2], buf[3]]) as f64 / 10.0;
             return Ok((pm2_5, pm10));
         }
-        Err(SensorError("SDS011: no valid frame within scan window".to_string()))
+        Err(SensorError(
+            "SDS011: no valid frame within scan window".to_string(),
+        ))
     }
 }
 
@@ -66,6 +69,9 @@ impl Sensor for Sds011 {
     }
     fn measure(&mut self) -> Result<Vec<(String, f64)>, SensorError> {
         let (pm2_5, pm10) = self.read_frame()?;
-        Ok(vec![("pm2_5".to_string(), pm2_5), ("pm10".to_string(), pm10)])
+        Ok(vec![
+            ("pm2_5".to_string(), pm2_5),
+            ("pm10".to_string(), pm10),
+        ])
     }
 }

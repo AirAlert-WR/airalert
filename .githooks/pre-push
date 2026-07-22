@@ -1,0 +1,44 @@
+#!/bin/sh
+# AirAlert pre-push — keep generated artifacts in sync and verify the controller.
+#
+# A LOCAL hook (activated via `core.hooksPath`, which the Nix devshell sets) — no
+# CI/GitHub involved. Heavy builds (the Buildroot SD image) stay manual; this
+# does the fast, sync-critical work and refreshes controller/output/.
+set -eu
+
+ESP32_TARGET_NAME="riscv32imc-unknown-none-elf"
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+
+# 1. Codegen drift guard: the committed schema must match the Zod source.
+printf 'pre-push: codegen drift guard\n'
+if command -v deno >/dev/null 2>&1; then
+    deno task gen:types >/dev/null 2>&1 || {
+        echo "  gen:types failed" >&2
+        exit 1
+    }
+    if ! git diff --quiet -- shared/schema/; then
+        echo "  ERROR: generated schema is stale — run 'deno task gen:types' and commit:" >&2
+        git --no-pager diff --stat -- shared/schema/ >&2
+        exit 1
+    fi
+    echo "  ok (schema up to date)"
+else
+    echo "  skipped (deno not on PATH — enter the nix devshell)"
+fi
+
+# 2. Controller build + tests (fast after cache); refreshes controller/output/.
+printf 'pre-push: controller build + tests\n'
+cd controller
+cargo test --quiet
+cargo run -q -p xtask -- rpi build
+
+# esp32 needs the bare-metal target; best-effort so a missing target does not
+# block the push.
+if rustup target list --installed 2>/dev/null | grep -q "$ESP32_TARGET_NAME"; then
+    cargo run -q -p xtask -- esp32 build
+else
+    echo "pre-push: esp32 build skipped (rustup target add $ESP32_TARGET_NAME)" >&2
+fi
+
+echo "pre-push: ok"

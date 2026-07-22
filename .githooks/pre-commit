@@ -1,0 +1,17 @@
+#!/bin/sh
+# AirAlert pre-commit — formatting check for the Rust controller (fast).
+# Local hook (see core.hooksPath in the Nix devshell). Run `cargo fmt` to fix.
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+command -v cargo >/dev/null 2>&1 || exit 0
+
+fmt_fail() {
+    echo "pre-commit: run 'cargo fmt' in $1 and re-stage." >&2
+    exit 1
+}
+
+# Workspace members (core + rpi + xtask).
+(cd "$root/controller" && cargo fmt --all --check) || fmt_fail "controller/"
+# esp32 is a workspace-excluded crate, so format it on its own.
+(cd "$root/controller/hardware/esp32/app" && cargo fmt --check) || fmt_fail "controller/hardware/esp32/app/"

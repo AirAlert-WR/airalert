@@ -5,8 +5,8 @@
 //! The mock sensor lives here (trivial, no_std) so every target shares it; real
 //! hardware drivers live in the target crates and implement this same trait.
 
-use alloc::collections::BTreeMap;
 use alloc::boxed::Box;
+use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;

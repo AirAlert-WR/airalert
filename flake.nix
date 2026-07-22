@@ -19,7 +19,9 @@
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [ deno bun uv nodejs_22 cargo rustc git ];
           shellHook = ''
-            echo "AirAlert devshell — deno / bun / uv / node / cargo ready"
+            # Activate the versioned local git hooks (build/sync on push) — no CI.
+            git config core.hooksPath .githooks 2>/dev/null || true
+            echo "AirAlert devshell — deno / bun / uv / node / cargo ready (git hooks: .githooks)"
           '';
         };
 

@@ -31,9 +31,12 @@ fn main() {
             .with_derive("Clone".to_string())
             .with_derive("PartialEq".to_string()),
     );
-    type_space.add_root_schema(schema).expect("typify failed on the controller schema");
+    type_space
+        .add_root_schema(schema)
+        .expect("typify failed on the controller schema");
 
-    let mut file: syn::File = syn::parse2(type_space.to_stream()).expect("typify produced invalid Rust");
+    let mut file: syn::File =
+        syn::parse2(type_space.to_stream()).expect("typify produced invalid Rust");
     file.items.retain(|item| {
         // Drop the empty root wrapper (and its impls) — it references serde_json.
         if item.to_token_stream().to_string().contains(ROOT_WRAPPER) {

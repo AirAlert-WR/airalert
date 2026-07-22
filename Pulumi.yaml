@@ -1,6 +1,6 @@
 name: airalert
 runtime: bun
-main: infra/index.ts
+main: stack.ts
 description: >-
   AirAlert — central, provider-neutral deploy service. The whole architecture is
   driven by Pulumi: a set of component interfaces (auth, MQTT broker, datastore,

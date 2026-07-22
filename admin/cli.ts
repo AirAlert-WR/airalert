@@ -50,10 +50,10 @@ function parseArgv(argv: string[]): { positional: string[]; flags: Map<string, s
 /** Lazily load the adapter for a platform (only its env/deps are touched). */
 async function loadStore(platform: PlatformName): Promise<AdminStore> {
     if (platform === "aws") {
-        const { DynamoDatastore } = await import("../services/aws/adapters/dynamo.ts");
+        const { DynamoDatastore } = await import("../modules/datastore/runtime/dynamo.ts");
         return new DynamoDatastore();
     }
-    const { PostgresDatastore } = await import("../services/docker/adapters/postgres.ts");
+    const { PostgresDatastore } = await import("../modules/datastore/runtime/postgres.ts");
     return new PostgresDatastore();
 }
 

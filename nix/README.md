@@ -13,19 +13,19 @@ replacement for it.
 
 ## How it stays in sync (config-as-code)
 
-The container set is **generated** from the same descriptor the Pulumi docker
-components use (`infra/platforms/docker/stack.ts`):
+The container set is **generated** from the same Pulumi-free descriptor + image
+SSOT the docker deploys draw from (`modules/podman.ts`, `modules/images.ts`):
 
 ```
-infra/platforms/docker/stack.ts ──► nix/generate-stack.ts ──► nix/nixos/stack.generated.nix
+modules/podman.ts (+ images.ts) ──► nix/generate-stack.ts ──► nix/nixos/stack.generated.nix
    (images, ports, env — SSOT)          (renderer)                (oci-containers attrset)
                                                               └─► nix/nixos/config/{emqx.conf,
                                                                     kickstart.json, *.sql}
 ```
 
 The EMQX and FusionAuth config files are produced by the **same builders** the
-Pulumi components use (`buildEmqxConfig`, `buildKickstart`), so there is one
-source of truth. Regenerate after changing the stack:
+module deploys use (`buildEmqxConfig` from broker, `buildKickstart` from auth), so
+there is one source of truth. Regenerate after changing the stack:
 
 ```bash
 bun run nix/generate-stack.ts
@@ -55,5 +55,5 @@ resolve each other by name), wires the generated containers via
 `virtualisation.oci-containers`, and optionally opens the published ports.
 
 > The `api` and `ingest` images (`airalert/api:latest`, `airalert/ingest:latest`)
-> are built from `services/docker/Dockerfile.*` — build and load them into Podman
-> (or push to a registry the host can reach) before starting the stack.
+> are built from `modules/compute/runtime/docker/Dockerfile.*` — build and load
+> them into Podman (or push to a registry the host can reach) before starting the stack.

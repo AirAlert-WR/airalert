@@ -9,6 +9,7 @@ export * from "./controller.ts";
 export * from "./device.ts";
 export * from "./slot.ts";
 export * from "./backup.ts";
+export * from "./targets.ts";
 export * from "./mqtt.ts";
 export * from "./errors.ts";
 export * from "./validate.ts";

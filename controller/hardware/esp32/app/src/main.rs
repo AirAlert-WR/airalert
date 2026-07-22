@@ -83,7 +83,14 @@ async fn main(spawner: Spawner) {
     // Wi-Fi credentials: compile-time by default; with `provisioning` they come
     // from flash, falling back to a SoftAP setup portal when the flash is blank.
     #[cfg(not(feature = "provisioning"))]
-    run_station(spawner, peripherals, device_id, config::WIFI_SSID, config::WIFI_PASSWORD).await;
+    run_station(
+        spawner,
+        peripherals,
+        device_id,
+        config::WIFI_SSID,
+        config::WIFI_PASSWORD,
+    )
+    .await;
     #[cfg(feature = "provisioning")]
     {
         let mut flash = esp_storage::FlashStorage::new();
@@ -215,7 +222,15 @@ async fn session(
     {
         let mut client = MqttClient::new(socket, &mut wb, 1024, &mut rb, 1024, cfg);
         client.connect_to_broker().await?;
-        serve(&mut client, device_id, status_topic, task_topic, sensor_topic, sensors).await
+        serve(
+            &mut client,
+            device_id,
+            status_topic,
+            task_topic,
+            sensor_topic,
+            sensors,
+        )
+        .await
     }
     #[cfg(feature = "tls")]
     {
@@ -232,7 +247,15 @@ async fn session(
             .map_err(|_| ReasonCode::NetworkError)?;
         let mut client = MqttClient::new(tls, &mut wb, 1024, &mut rb, 1024, cfg);
         client.connect_to_broker().await?;
-        serve(&mut client, device_id, status_topic, task_topic, sensor_topic, sensors).await
+        serve(
+            &mut client,
+            device_id,
+            status_topic,
+            task_topic,
+            sensor_topic,
+            sensors,
+        )
+        .await
     }
 }
 
@@ -253,11 +276,21 @@ where
     let mut abuf = [0u8; 128];
     if let Ok(n) = serde_json_core::to_slice(&contract::announce(device_id, TARGET), &mut abuf) {
         client
-            .send_message(REGISTRATION_TOPIC, &abuf[..n], QualityOfService::QoS1, false)
+            .send_message(
+                REGISTRATION_TOPIC,
+                &abuf[..n],
+                QualityOfService::QoS1,
+                false,
+            )
             .await?;
     }
     client
-        .send_message(status_topic, DEVICE_ONLINE.as_bytes(), QualityOfService::QoS1, true)
+        .send_message(
+            status_topic,
+            DEVICE_ONLINE.as_bytes(),
+            QualityOfService::QoS1,
+            true,
+        )
         .await?;
     client.subscribe_to_topic(task_topic).await?;
     esp_println::println!("registered {device_id}");
@@ -331,7 +364,11 @@ where
 }
 
 #[embassy_executor::task]
-async fn connection(mut controller: WifiController<'static>, ssid: &'static str, psk: &'static str) {
+async fn connection(
+    mut controller: WifiController<'static>,
+    ssid: &'static str,
+    psk: &'static str,
+) {
     loop {
         if esp_wifi::wifi::wifi_state() == WifiState::StaConnected {
             controller.wait_for_event(WifiEvent::StaDisconnected).await;
