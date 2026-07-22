@@ -1,1 +1,4 @@
 /target
+
+# Curated named build artifacts (installed by xtask)
+/output

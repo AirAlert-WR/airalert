@@ -92,7 +92,8 @@ impl Sensor for Sds011 {
     }
     fn measure(&mut self) -> Result<Vec<(String, f64)>, SensorError> {
         let read = |uart: &mut Uart<'static, Blocking>, buf: &mut [u8]| {
-            uart.read_bytes(buf).map_err(|e| SensorError(format!("sds011: {e:?}")))
+            uart.read_bytes(buf)
+                .map_err(|e| SensorError(format!("sds011: {e:?}")))
         };
         let mut byte = [0u8; 1];
         for _ in 0..256 {

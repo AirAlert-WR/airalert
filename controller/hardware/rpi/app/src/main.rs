@@ -81,7 +81,8 @@ mod tests {
         for key in ["pm2_5", "pm10", "co2", "temperature", "humidity"] {
             assert!(map.contains_key(key), "missing {key}");
         }
-        let daq: DataAirQuality = serde_json::from_value(serde_json::to_value(map).unwrap()).unwrap();
+        let daq: DataAirQuality =
+            serde_json::from_value(serde_json::to_value(map).unwrap()).unwrap();
         assert_eq!(daq.co2, 512.0);
     }
 
@@ -94,6 +95,9 @@ mod tests {
         };
         let json = serde_json::to_string(&announce).unwrap();
         assert!(json.contains("\"deviceId\":\"air-abc\""), "got {json}");
-        assert!(!json.contains("firmware"), "None field must be skipped: {json}");
+        assert!(
+            !json.contains("firmware"),
+            "None field must be skipped: {json}"
+        );
     }
 }

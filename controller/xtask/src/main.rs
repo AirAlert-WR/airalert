@@ -13,21 +13,58 @@
 //!       # --hw = real sensors, --tls = TLS broker, --provision = Wi-Fi setup portal
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
-//! Bare `cargo xtask` is wired via controller/.cargo/config.toml.
+//! `build` also installs the produced binary, named by target + features, into
+//! `controller/output/` (e.g. `airalert-rpi-hw`, `airalert-esp32-tls-hw.elf`).
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, exit};
+use std::process::{exit, Command};
 
 const ESP32_TARGET: &str = "riscv32imc-unknown-none-elf";
 
 fn workspace_root() -> PathBuf {
     // xtask lives at controller/xtask; the workspace root is its parent.
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
+/// Run a command to completion, replacing this process's exit code with its own.
 fn run(cmd: &mut Command) -> ! {
-    let status = cmd.status().unwrap_or_else(|e| fail(&format!("failed to spawn: {e}")));
-    exit(status.code().unwrap_or(1));
+    exit(status(cmd));
+}
+
+/// Run a command and return its exit code (without exiting).
+fn status(cmd: &mut Command) -> i32 {
+    cmd.status()
+        .unwrap_or_else(|e| fail(&format!("failed to spawn: {e}")))
+        .code()
+        .unwrap_or(1)
+}
+
+/// Copy a produced artifact into `controller/output/` under a curated name.
+fn install(src: PathBuf, name: &str, root: &Path) {
+    let out = root.join("output");
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        eprintln!("xtask: cannot create output/: {e}");
+        return;
+    }
+    match std::fs::copy(&src, out.join(name)) {
+        Ok(_) => eprintln!("xtask: installed -> output/{name}"),
+        Err(e) => eprintln!("xtask: install of {} failed: {e}", src.display()),
+    }
+}
+
+fn profile_dir(args: &[String]) -> &'static str {
+    if args.iter().any(|a| a == "--release") {
+        "release"
+    } else {
+        "debug"
+    }
+}
+
+fn has(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
 }
 
 fn fail(msg: &str) -> ! {
@@ -40,31 +77,54 @@ const USAGE: &str = "usage:
   cargo xtask rpi   selftest
   cargo xtask rpi   build [--release] [--hw]
   cargo xtask rpi   image
-  cargo xtask esp32 build [--release]
+  cargo xtask esp32 build [--release] [--hw] [--tls] [--provision]
   cargo xtask esp32 flash";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = workspace_root();
-    match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
+    match (
+        args.first().map(String::as_str),
+        args.get(1).map(String::as_str),
+    ) {
         (Some("rpi"), Some("run")) => {
             let mut c = cargo(&root, ["run", "-p", "airalert-controller-rpi"]);
             c.args(&args[2..]);
             run(&mut c);
         }
         (Some("rpi"), Some("selftest")) => {
-            let mut c = cargo(&root, ["run", "-p", "airalert-controller-rpi", "--", "--selftest"]);
+            let mut c = cargo(
+                &root,
+                ["run", "-p", "airalert-controller-rpi", "--", "--selftest"],
+            );
             run(&mut c);
         }
         (Some("rpi"), Some("build")) => {
             let mut c = cargo(&root, ["build", "-p", "airalert-controller-rpi"]);
-            if args.iter().any(|a| a == "--release") {
+            if has(&args, "--release") {
                 c.arg("--release");
             }
-            if args.iter().any(|a| a == "--hw") {
+            let hw = has(&args, "--hw");
+            if hw {
                 c.args(["--features", "rpi"]);
             }
-            run(&mut c);
+            let code = status(&mut c);
+            if code == 0 {
+                let src = root
+                    .join("target")
+                    .join(profile_dir(&args))
+                    .join("airalert-rpi");
+                install(
+                    src,
+                    if hw {
+                        "airalert-rpi-hw"
+                    } else {
+                        "airalert-rpi"
+                    },
+                    &root,
+                );
+            }
+            exit(code);
         }
         (Some("rpi"), Some("image")) => {
             let script = root.join("hardware/rpi/image/build.sh");
@@ -77,23 +137,36 @@ fn main() {
             c.current_dir(root.join("hardware/esp32/app"))
                 .env("RUSTFLAGS", "-C link-arg=-Tlinkall.x")
                 .args(["build", "--target", ESP32_TARGET]);
-            if args.iter().any(|a| a == "--release") {
+            if has(&args, "--release") {
                 c.arg("--release");
             }
             let mut feats: Vec<&str> = Vec::new();
-            if args.iter().any(|a| a == "--hw") {
+            let mut suffix = String::new();
+            if has(&args, "--hw") {
                 feats.push("esp32-sensors");
+                suffix.push_str("-hw");
             }
-            if args.iter().any(|a| a == "--tls") {
+            if has(&args, "--tls") {
                 feats.push("tls");
+                suffix.push_str("-tls");
             }
-            if args.iter().any(|a| a == "--provision") {
+            if has(&args, "--provision") {
                 feats.push("provisioning");
+                suffix.push_str("-prov");
             }
             if !feats.is_empty() {
                 c.args(["--features", &feats.join(",")]);
             }
-            run(&mut c);
+            let code = status(&mut c);
+            if code == 0 {
+                let src = root
+                    .join("hardware/esp32/app/target")
+                    .join(ESP32_TARGET)
+                    .join(profile_dir(&args))
+                    .join("airalert-esp32");
+                install(src, &format!("airalert-esp32{suffix}.elf"), &root);
+            }
+            exit(code);
         }
         (Some("esp32"), Some("flash")) => {
             // Flash the built ELF; requires the espflash tool + a connected board.
