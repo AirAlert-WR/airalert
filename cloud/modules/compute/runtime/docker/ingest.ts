@@ -6,22 +6,16 @@
  * is long-running, so there is nothing to pay for while it waits).
  */
 import mqtt from "mqtt";
-import {
-    REGISTRATION_TOPIC,
-    SENSOR_TOPIC_FILTER,
-    TASK_NAME_SENSOR,
-    taskTopic,
-    TOPIC_SEGMENT_STATUS,
-} from "@airalert/shared";
+import { REGISTRATION_TOPIC, SENSOR_TOPIC_FILTER, TOPIC_SEGMENT_STATUS } from "@airalert/shared";
 
 import { mqttServiceConfig, registrationConfig } from "../../../broker/runtime/config.ts";
 import { generateSalt, hashPassword } from "../../../broker/runtime/credentials.ts";
+import { scheduleRetrigger } from "../../../broker/runtime/docker/retrigger.ts";
 import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
 import type { MqttCredential } from "../../../datastore/runtime/credential_store.ts";
 import { dispatch } from "../ingest.ts";
 
 const datastore = new PostgresDatastore();
-const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** Seed the shared service + registration credentials the broker authenticates. */
 async function seedCredentials(): Promise<void> {
@@ -48,16 +42,6 @@ function connect(): Promise<mqtt.MqttClient> {
         client.once("connect", () => resolve(client));
         client.once("error", reject);
     });
-}
-
-function scheduleRetrigger(client: mqtt.MqttClient, deviceId: string, afterSec: number): void {
-    const existing = timers.get(deviceId);
-    if (existing !== undefined) clearTimeout(existing);
-    const handle = setTimeout(() => {
-        timers.delete(deviceId);
-        client.publish(taskTopic(deviceId), JSON.stringify({ name: TASK_NAME_SENSOR }), { qos: 0 });
-    }, afterSec * 1000);
-    timers.set(deviceId, handle);
 }
 
 async function main() {

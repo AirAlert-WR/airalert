@@ -59,9 +59,13 @@ const compute = (() => {
         if (!(datastore instanceof AwsDatastore)) {
             throw new Error("compute/aws requires datastore/aws (the Lambda reaches RDS via DATABASE_URL, not the docker container).");
         }
+        if (!(broker instanceof AwsBroker)) {
+            throw new Error("compute/aws requires broker/aws (the retrigger uses the broker's SQS delay queue).");
+        }
         return new AwsCompute("compute", {
             env: serviceEnv,
             userPoolArn: auth.userPoolArn,
+            retriggerQueueArn: broker.retriggerQueueArn,
         }, { dependsOn: [datastore, broker, auth] });
     }
     return new DockerCompute("compute", {

@@ -21,6 +21,8 @@ export interface AwsComputeArgs {
     env: EnvMap;
     /** Cognito user-pool ARN (from the auth component) for the gateway authorizer. */
     userPoolArn: pulumi.Input<string>;
+    /** Broker retrigger SQS queue ARN — the ingest Lambda's delay-queue event source. */
+    retriggerQueueArn: pulumi.Input<string>;
 }
 
 export class AwsCompute extends pulumi.ComponentResource {
@@ -30,7 +32,7 @@ export class AwsCompute extends pulumi.ComponentResource {
     constructor(name: string, args: AwsComputeArgs, opts?: pulumi.ComponentResourceOptions) {
         super("airalert:compute:Lambda", name, {}, opts);
 
-        const role = this.lambdaRole();
+        const role = this.lambdaRole(args.retriggerQueueArn);
 
         const api = new aws.lambda.Function("api", {
             runtime: "nodejs20.x",
@@ -51,6 +53,14 @@ export class AwsCompute extends pulumi.ComponentResource {
             environment: { variables: args.env },
         }, { parent: this });
 
+        // The broker's SQS delay queue is a second trigger for the ingest Lambda:
+        // a delayed retrigger message arrives here and is published to IoT.
+        new aws.lambda.EventSourceMapping("ingest-retrigger", {
+            eventSourceArn: args.retriggerQueueArn,
+            functionName: ingest.name,
+            batchSize: 10,
+        }, { parent: this });
+
         this.apiUrl = this.restApi(api, args.userPoolArn);
         this.iotRule(ingest);
         this.registerOutputs({ apiUrl: this.apiUrl });
@@ -59,10 +69,10 @@ export class AwsCompute extends pulumi.ComponentResource {
     /**
      * Lambda execution role. The datastore is RDS (reached over the network with
      * the password in `DATABASE_URL`, so no data-plane IAM), leaving basic
-     * execution logging + the IoT actions the ingest retrigger and device
-     * provisioning use.
+     * execution logging, the IoT actions the retrigger and device provisioning
+     * use, and access to the broker's retrigger SQS queue (send + consume).
      */
-    private lambdaRole(): aws.iam.Role {
+    private lambdaRole(retriggerQueueArn: pulumi.Input<string>): aws.iam.Role {
         const role = new aws.iam.Role("lambda-role", {
             assumeRolePolicy: JSON.stringify({
                 Version: "2012-10-17",
@@ -79,25 +89,37 @@ export class AwsCompute extends pulumi.ComponentResource {
         }, { parent: this });
         new aws.iam.RolePolicy("lambda-inline", {
             role: role.id,
-            policy: JSON.stringify({
+            policy: pulumi.jsonStringify({
                 Version: "2012-10-17",
-                Statement: [{
-                    Effect: "Allow",
-                    Action: [
-                        "iot:CreateThing",
-                        "iot:DeleteThing",
-                        "iot:CreateKeysAndCertificate",
-                        "iot:AttachThingPrincipal",
-                        "iot:DetachThingPrincipal",
-                        "iot:AttachPolicy",
-                        "iot:ListThingPrincipals",
-                        "iot:UpdateCertificate",
-                        "iot:DeleteCertificate",
-                        "iot:DescribeEndpoint",
-                        "iot:Publish",
-                    ],
-                    Resource: "*",
-                }],
+                Statement: [
+                    {
+                        Effect: "Allow",
+                        Action: [
+                            "iot:CreateThing",
+                            "iot:DeleteThing",
+                            "iot:CreateKeysAndCertificate",
+                            "iot:AttachThingPrincipal",
+                            "iot:DetachThingPrincipal",
+                            "iot:AttachPolicy",
+                            "iot:ListThingPrincipals",
+                            "iot:UpdateCertificate",
+                            "iot:DeleteCertificate",
+                            "iot:DescribeEndpoint",
+                            "iot:Publish",
+                        ],
+                        Resource: "*",
+                    },
+                    {
+                        Effect: "Allow",
+                        Action: [
+                            "sqs:SendMessage",
+                            "sqs:ReceiveMessage",
+                            "sqs:DeleteMessage",
+                            "sqs:GetQueueAttributes",
+                        ],
+                        Resource: retriggerQueueArn,
+                    },
+                ],
             }),
         }, { parent: this });
         return role;

@@ -4,8 +4,11 @@
  * The MQTT broker devices publish to. docker uses **EMQX** with
  * PostgreSQL-backed password auth; aws uses **IoT Core** with X.509 certs. Its
  * runtime side owns the credential hashing scheme (dictated by the broker's auth
- * config) and the device **bootstrap** builder (how a device reaches the broker).
- * The credential *storage* port lives in the datastore module (it is a store).
+ * config), the device **bootstrap** builder (how a device reaches the broker),
+ * and the **retrigger** (scheduling a "take a measurement" task to a device —
+ * docker: an in-process timer + MQTT publish; aws: an SQS delay queue whose
+ * message ends in an IoT Core publish). The credential *storage* port lives in
+ * the datastore module (it is a store).
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
 
@@ -25,6 +28,8 @@ export const ENV = {
     // aws (IoT Core).
     IOT_THING_TYPE: "IOT_THING_TYPE",
     IOT_POLICY_NAME: "IOT_POLICY_NAME",
+    // aws — the SQS delay queue the compute ingest enqueues retriggers onto.
+    RETRIGGER_QUEUE_URL: "RETRIGGER_QUEUE_URL",
 } as const;
 
 export const descriptor = {

@@ -1,17 +1,18 @@
 /**
- * ingest entrypoint (aws) — the IoT-rule Lambda around the shared `dispatch`.
- * IoT rules forward `registration` and `+/sensor` (and `+/status`) here; each
- * event goes straight to `dispatch`, which stores the measurement and reports
- * whether a re-trigger is due. The datastore is PostgreSQL (Amazon RDS) via the
- * same adapter; the schema is ensured once per cold start.
+ * ingest entrypoint (aws) — one Lambda, two triggers:
  *
- * NOTE — the re-trigger is intentionally NOT implemented with a `sleep`: a Lambda
- * billed for the whole idle interval is expensive. It needs a **server-side
- * timer** (see the TODO below), which is also where this touches the broker (it
- * ends in an IoT Core publish to `<id>/task`). Until that is wired, aws stores
- * measurements but does not prompt the next one.
+ *  - **IoT rules** forward `registration` / `+/sensor` / `+/status`; each event
+ *    goes to the shared `dispatch`, which stores the measurement and reports
+ *    whether a re-trigger is due. If so, the broker's SQS delay queue is asked to
+ *    deliver a retrigger after the interval — no Lambda sleep.
+ *  - **SQS** delivers that delayed message back here; the broker then publishes
+ *    the actual `<id>/task` over IoT Core.
+ *
+ * The datastore is PostgreSQL (Amazon RDS) via the same adapter; the schema is
+ * ensured once per cold start.
  */
 import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
+import { publishTask, scheduleRetrigger } from "../../../broker/runtime/aws/retrigger.ts";
 import { dispatch } from "../ingest.ts";
 
 const datastore = new PostgresDatastore();
@@ -21,16 +22,27 @@ interface IotEvent {
     topic: string;
     payload: unknown;
 }
+interface SqsEvent {
+    Records: { body: string }[];
+}
 
-export async function handler(event: IotEvent): Promise<void> {
+function isSqsEvent(event: unknown): event is SqsEvent {
+    return typeof event === "object" && event !== null && Array.isArray((event as SqsEvent).Records);
+}
+
+export async function handler(event: IotEvent | SqsEvent): Promise<void> {
+    // SQS-delayed retrigger: fire the actual task now.
+    if (isSqsEvent(event)) {
+        for (const record of event.Records) {
+            const { deviceId } = JSON.parse(record.body) as { deviceId: string };
+            await publishTask(deviceId);
+        }
+        return;
+    }
+
+    // IoT-rule message: store it, then enqueue the next retrigger (delayed by SQS).
     const { deviceId, retriggerAfterSec } = await dispatch(datastore, event.topic, event.payload);
-
     if (deviceId && retriggerAfterSec !== undefined) {
-        // TODO(retrigger): schedule the next measurement with a SERVER-SIDE timer,
-        // never a Lambda sleep. Plan: a one-shot, self-deleting EventBridge
-        // Scheduler entry firing at now+retriggerAfterSec whose universal target
-        // publishes { name: TASK_NAME_SENSOR } to `taskTopic(deviceId)` on IoT
-        // Core (the broker touchpoint). The compute/aws deploy adds the scheduler
-        // role; this handler creates the schedule. Not wired yet — see stack notes.
+        await scheduleRetrigger(deviceId, retriggerAfterSec);
     }
 }
