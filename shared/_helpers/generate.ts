@@ -60,7 +60,7 @@ const CONTROLLER_SCHEMAS: Record<string, ZodTypeAny> = {
     TaskCommand: TaskCommandSchema,
 };
 
-// Resolve paths relative to the repo root (this file lives in shared/scripts).
+// Resolve paths relative to the repo root (this file lives in shared/_helpers).
 const REPO_ROOT = new URL("../../", import.meta.url);
 const SCHEMA_OUT = new URL("shared/schema/airalert.schema.json", REPO_ROOT);
 const CONTROLLER_SCHEMA_OUT = new URL("shared/schema/airalert.controller.schema.json", REPO_ROOT);

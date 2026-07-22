@@ -4,7 +4,7 @@
  * The same @airalert/core handlers run as Node Lambda functions behind API
  * Gateway (Cognito authorizer) and IoT Core topic rules, over PostgreSQL (RDS,
  * reached with the DATABASE_URL in the composed env). The Lambda code is the
- * bundle produced by `deno task build:aws` (dist/aws/<name>); run it before
+ * bundle produced by `deno task build:aws` (_output/aws/<name>); run it before
  * `pulumi up` on this platform.
  *
  * The only typed cross-module arg is the Cognito user-pool ARN (from the auth
@@ -37,7 +37,7 @@ export class AwsCompute extends pulumi.ComponentResource {
         const api = new aws.lambda.Function("api", {
             runtime: "nodejs20.x",
             handler: "index.handler",
-            code: new pulumi.asset.FileArchive("dist/aws/api"),
+            code: new pulumi.asset.FileArchive("_output/aws/api"),
             role: role.arn,
             timeout: 30,
             environment: { variables: args.env },
@@ -46,7 +46,7 @@ export class AwsCompute extends pulumi.ComponentResource {
         const ingest = new aws.lambda.Function("ingest", {
             runtime: "nodejs20.x",
             handler: "index.handler",
-            code: new pulumi.asset.FileArchive("dist/aws/ingest"),
+            code: new pulumi.asset.FileArchive("_output/aws/ingest"),
             role: role.arn,
             // Must exceed a controller's interval (the handler sleeps before re-triggering).
             timeout: 300,

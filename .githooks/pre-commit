@@ -1,9 +1,25 @@
 #!/bin/sh
-# AirAlert pre-commit — formatting check for the Rust controller (fast).
-# Local hook (see core.hooksPath in the Nix devshell). Run `cargo fmt` to fix.
+# AirAlert pre-commit (local hook; see core.hooksPath in the Nix devshell).
+#   1. Refuse to commit build output under _output/ (it is not git-ignored).
+#   2. Check Rust formatting for the controller.
 set -eu
 
 root=$(git rev-parse --show-toplevel)
+
+# 1. Guard build output. `_output/` holds compiled artifacts (firmware, Lambda
+#    bundles) and is intentionally not in .gitignore, so this hook is what keeps
+#    it out of commits — and unlike .gitignore it also catches `git add -f`.
+#    The `|| true` is essential: grep exits 1 when it finds nothing (the normal,
+#    clean case), and `set -e` would otherwise abort the hook right there.
+staged=$(git diff --cached --name-only | grep -E '(^|/)_output/' || true)
+if [ -n "$staged" ]; then
+    echo "pre-commit: _output/ is generated build output — do not commit:" >&2
+    echo "$staged" | sed 's/^/  /' >&2
+    echo "  -> unstage it, e.g. 'git restore --staged \"*_output*\"', then commit." >&2
+    exit 1
+fi
+
+# 2. Rust formatting (skipped when cargo is unavailable — e.g. outside the devshell).
 command -v cargo >/dev/null 2>&1 || exit 0
 
 fmt_fail() {

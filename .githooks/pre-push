@@ -3,7 +3,7 @@
 #
 # A LOCAL hook (activated via `core.hooksPath`, which the Nix devshell sets) — no
 # CI/GitHub involved. Heavy builds (the Buildroot SD image) stay manual; this
-# does the fast, sync-critical work and refreshes controller/output/.
+# does the fast, sync-critical work and refreshes controller/_output/.
 set -eu
 
 ESP32_TARGET_NAME="riscv32imc-unknown-none-elf"
@@ -27,7 +27,7 @@ else
     echo "  skipped (deno not on PATH — enter the nix devshell)"
 fi
 
-# 2. Controller build + tests (fast after cache); refreshes controller/output/.
+# 2. Controller build + tests (fast after cache); refreshes controller/_output/.
 printf 'pre-push: controller build + tests\n'
 cd controller
 cargo test --quiet

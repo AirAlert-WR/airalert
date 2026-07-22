@@ -1,7 +1,7 @@
 # Thin NixOS module: embed the AirAlert stack as Podman containers.
 #
 # The container set is generated from the same config-as-code descriptor Pulumi
-# uses (nix/generate-stack.ts -> stack.generated.nix), so this module stays a
+# uses (nix/_helpers/generate-stack.ts -> stack.generated.nix), so this module stays a
 # thin wrapper: it enables Podman, creates the shared network, wires the
 # generated containers and optionally opens the firewall. Pulumi remains the
 # primary orchestrator; this is the optional NixOS embedding (Docker -> Podman).
