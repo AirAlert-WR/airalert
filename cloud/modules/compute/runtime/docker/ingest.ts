@@ -1,27 +1,24 @@
+/**
+ * ingest entrypoint (docker) — the MQTT transport around the shared `dispatch`.
+ * Subscribes to announcements (`registration`), status (`+/status`) and
+ * measurements (`+/sensor`), hands each message to `dispatch`, and re-triggers
+ * `<id>/task` after the slot interval with a cheap in-process timer (the worker
+ * is long-running, so there is nothing to pay for while it waits).
+ */
 import mqtt from "mqtt";
 import {
-    controllerIdFromTopic,
-    DEVICE_STATUS,
     REGISTRATION_TOPIC,
     SENSOR_TOPIC_FILTER,
     TASK_NAME_SENSOR,
     taskTopic,
-    TOPIC_SEGMENT_SENSOR,
     TOPIC_SEGMENT_STATUS,
 } from "@airalert/shared";
-import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
 
 import { mqttServiceConfig, registrationConfig } from "../../../broker/runtime/config.ts";
 import { generateSalt, hashPassword } from "../../../broker/runtime/credentials.ts";
 import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
 import type { MqttCredential } from "../../../datastore/runtime/credential_store.ts";
-
-/**
- * MQTT ingest worker (docker adapter). Subscribes to device announcements
- * (`registration`), status (`+/status`) and measurements (`+/sensor`), delegates
- * to the shared handlers, and re-triggers `<id>/task` after the interval of the
- * slot the device fills. Transport lives here; decisions live in core.
- */
+import { dispatch } from "../ingest.ts";
 
 const datastore = new PostgresDatastore();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -73,22 +70,9 @@ async function main() {
 
     client.on("message", async (topic, payload) => {
         try {
-            if (topic === REGISTRATION_TOPIC) {
-                await handleAnnounce(datastore, JSON.parse(payload.toString("utf-8")));
-                return;
-            }
-            const deviceId = controllerIdFromTopic(topic);
-            if (!deviceId) return;
-
-            if (topic.endsWith(`/${TOPIC_SEGMENT_STATUS}`)) {
-                await setDeviceOnline(datastore, deviceId, payload.toString("utf-8") === DEVICE_STATUS.ONLINE);
-                return;
-            }
-            if (topic.endsWith(`/${TOPIC_SEGMENT_SENSOR}`)) {
-                const result = await handleMeasurement(datastore, deviceId, JSON.parse(payload.toString("utf-8")));
-                if (result.stored && result.retriggerAfterSec !== undefined) {
-                    scheduleRetrigger(client, deviceId, result.retriggerAfterSec);
-                }
+            const { deviceId, retriggerAfterSec } = await dispatch(datastore, topic, payload.toString("utf-8"));
+            if (deviceId && retriggerAfterSec !== undefined) {
+                scheduleRetrigger(client, deviceId, retriggerAfterSec);
             }
         } catch (e) {
             console.error("Ingest message error:", e);

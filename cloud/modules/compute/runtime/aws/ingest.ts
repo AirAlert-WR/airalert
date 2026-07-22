@@ -1,64 +1,36 @@
-import { IoTDataPlaneClient, PublishCommand } from "@aws-sdk/client-iot-data-plane";
-import {
-    controllerIdFromTopic,
-    DEVICE_STATUS,
-    REGISTRATION_TOPIC,
-    TASK_NAME_SENSOR,
-    taskTopic,
-    TOPIC_SEGMENT_SENSOR,
-    TOPIC_SEGMENT_STATUS,
-} from "@airalert/shared";
-import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
-
-import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
-
 /**
- * AWS ingest Lambda (registration model). Invoked by IoT rules that forward
- *   SELECT topic() as topic, * as payload FROM 'registration'
- *   SELECT topic() as topic, * as payload FROM '+/sensor'
- * (device online/offline is best driven by IoT lifecycle presence events).
+ * ingest entrypoint (aws) — the IoT-rule Lambda around the shared `dispatch`.
+ * IoT rules forward `registration` and `+/sensor` (and `+/status`) here; each
+ * event goes straight to `dispatch`, which stores the measurement and reports
+ * whether a re-trigger is due. The datastore is PostgreSQL (Amazon RDS) via the
+ * same adapter; the schema is ensured once per cold start.
  *
- * Dispatches to the shared handlers, then — after the slot interval — re-triggers
- * a measurement on `<id>/task`. The Lambda timeout must exceed the interval. The
- * datastore is PostgreSQL (Amazon RDS) via the same adapter; the schema is
- * ensured once per cold start.
+ * NOTE — the re-trigger is intentionally NOT implemented with a `sleep`: a Lambda
+ * billed for the whole idle interval is expensive. It needs a **server-side
+ * timer** (see the TODO below), which is also where this touches the broker (it
+ * ends in an IoT Core publish to `<id>/task`). Until that is wired, aws stores
+ * measurements but does not prompt the next one.
  */
+import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
+import { dispatch } from "../ingest.ts";
+
 const datastore = new PostgresDatastore();
 await datastore.init();
-// The Lambda runtime injects AWS_REGION; fall back for local invocation.
-const iotData = new IoTDataPlaneClient({ region: globalThis.process?.env?.AWS_REGION ?? "eu-central-1" });
 
 interface IotEvent {
     topic: string;
     payload: unknown;
 }
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export async function handler(event: IotEvent): Promise<void> {
-    const { topic, payload } = event;
+    const { deviceId, retriggerAfterSec } = await dispatch(datastore, event.topic, event.payload);
 
-    if (topic === REGISTRATION_TOPIC) {
-        await handleAnnounce(datastore, payload);
-        return;
-    }
-    const deviceId = controllerIdFromTopic(topic);
-    if (!deviceId) return;
-
-    if (topic.endsWith(`/${TOPIC_SEGMENT_STATUS}`)) {
-        const online = payload === DEVICE_STATUS.ONLINE ||
-            (payload as { status?: string })?.status === DEVICE_STATUS.ONLINE;
-        await setDeviceOnline(datastore, deviceId, online);
-        return;
-    }
-    if (topic.endsWith(`/${TOPIC_SEGMENT_SENSOR}`)) {
-        const result = await handleMeasurement(datastore, deviceId, payload);
-        if (result.stored && result.retriggerAfterSec !== undefined) {
-            await sleep(result.retriggerAfterSec * 1000);
-            await iotData.send(new PublishCommand({
-                topic: taskTopic(deviceId),
-                qos: 0,
-                payload: Buffer.from(JSON.stringify({ name: TASK_NAME_SENSOR })),
-            }));
-        }
+    if (deviceId && retriggerAfterSec !== undefined) {
+        // TODO(retrigger): schedule the next measurement with a SERVER-SIDE timer,
+        // never a Lambda sleep. Plan: a one-shot, self-deleting EventBridge
+        // Scheduler entry firing at now+retriggerAfterSec whose universal target
+        // publishes { name: TASK_NAME_SENSOR } to `taskTopic(deviceId)` on IoT
+        // Core (the broker touchpoint). The compute/aws deploy adds the scheduler
+        // role; this handler creates the schedule. Not wired yet — see stack notes.
     }
 }
