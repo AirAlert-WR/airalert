@@ -15,7 +15,7 @@
     "@airalert/shared/": "./shared/src/"
   },
   "tasks": {
-    "gen:types": "deno run -A shared/scripts/generate.ts"
+    "gen:types": "deno run -A shared/_helpers/generate.ts"
   },
   "fmt": {
     "useTabs": false,

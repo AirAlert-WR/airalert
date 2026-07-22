@@ -17,7 +17,7 @@ The container set is **generated** from the same Pulumi-free descriptor + image
 SSOT the docker deploys draw from (`cloud/modules/podman.ts`, `cloud/modules/images.ts`):
 
 ```
-cloud/modules/podman.ts (+ images.ts) ──► nix/generate-stack.ts ──► nix/nixos/stack.generated.nix
+cloud/modules/podman.ts (+ images.ts) ──► nix/_helpers/generate-stack.ts ──► nix/nixos/stack.generated.nix
    (images, ports, env — SSOT)          (renderer)                (oci-containers attrset)
                                                               └─► nix/nixos/config/{emqx.conf,
                                                                     kickstart.json, *.sql}
@@ -28,7 +28,7 @@ module deploys use (`buildEmqxConfig` from broker, `buildKickstart` from auth), 
 there is one source of truth. Regenerate after changing the stack:
 
 ```bash
-bun run nix/generate-stack.ts
+bun run nix/_helpers/generate-stack.ts
 ```
 
 `stack.generated.nix` and `nixos/config/*` are committed (the module references

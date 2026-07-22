@@ -18,9 +18,9 @@ Pulumi.*.yaml.bak
 .env.*
 !.env.example
 
-# Build output (e.g. dist/aws/* Lambda bundles from `deno task build:aws`)
-dist/
-build/
+# NOTE: compiled artifacts live under `_output/` (firmware, Lambda bundles) and
+# are deliberately NOT ignored here — the pre-commit hook rejects committing them,
+# so they stay visible instead of silently hidden.
 
 # Logs & OS cruft
 *.log

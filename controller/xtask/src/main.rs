@@ -14,7 +14,7 @@
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
 //! `build` also installs the produced binary, named by target + features, into
-//! `controller/output/` (e.g. `airalert-rpi-hw`, `airalert-esp32-tls-hw.elf`).
+//! `controller/_output/` (e.g. `airalert-rpi-hw`, `airalert-esp32-tls-hw.elf`).
 
 use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
@@ -42,15 +42,15 @@ fn status(cmd: &mut Command) -> i32 {
         .unwrap_or(1)
 }
 
-/// Copy a produced artifact into `controller/output/` under a curated name.
+/// Copy a produced artifact into `controller/_output/` under a curated name.
 fn install(src: PathBuf, name: &str, root: &Path) {
-    let out = root.join("output");
+    let out = root.join("_output");
     if let Err(e) = std::fs::create_dir_all(&out) {
-        eprintln!("xtask: cannot create output/: {e}");
+        eprintln!("xtask: cannot create _output/: {e}");
         return;
     }
     match std::fs::copy(&src, out.join(name)) {
-        Ok(_) => eprintln!("xtask: installed -> output/{name}"),
+        Ok(_) => eprintln!("xtask: installed -> _output/{name}"),
         Err(e) => eprintln!("xtask: install of {} failed: {e}", src.display()),
     }
 }

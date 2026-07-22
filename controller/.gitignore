@@ -1,4 +1,4 @@
 /target
 
-# Curated named build artifacts (installed by xtask)
-/output
+# Curated named build artifacts (installed by xtask) live under /_output — NOT
+# ignored on purpose; the pre-commit hook rejects committing them.

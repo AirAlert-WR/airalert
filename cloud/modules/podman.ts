@@ -3,7 +3,7 @@
  *
  * The single declarative description of the services the docker platform runs
  * (Postgres, EMQX, FusionAuth, api, ingest). The NixOS module generator
- * (`nix/generate-stack.ts`) renders this descriptor into a
+ * (`nix/_helpers/generate-stack.ts`) renders this descriptor into a
  * `virtualisation.oci-containers` attrset — so a NixOS host can embed the exact
  * stack the Pulumi docker deploy otherwise produces (Docker → Podman).
  *
