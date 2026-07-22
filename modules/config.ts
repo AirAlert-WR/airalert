@@ -73,6 +73,7 @@ export const cfg = {
 
     // Host-published ports
     apiPort: c.getNumber("apiPort") ?? 8000,
+    frontendPort: c.getNumber("frontendPort") ?? 8080,
     mqttPort: c.getNumber("mqttPort") ?? 1883,
     minioPort: c.getNumber("minioPort") ?? 9000,
     minioConsolePort: c.getNumber("minioConsolePort") ?? 9001,
