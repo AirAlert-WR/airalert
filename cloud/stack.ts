@@ -3,77 +3,86 @@
  *
  * The whole system is driven by Pulumi. This program composes the modules: for
  * each one it picks a platform (`<module>Platform` config, else the global
- * default — docker runs everywhere, so it is the fallback), runs that platform's
- * `deploy`, and threads the accumulating env + non-env exports + resource
- * dependencies from one module into the next. Every module is self-contained
- * under `modules/<name>/` (neutral contract + runtime + per-platform deploy); this
- * file is the only place that knows the composition order and the wiring.
+ * default — docker runs everywhere, so it is the fallback), constructs that
+ * platform's `ComponentResource`, and wires them together. Wiring is idiomatic
+ * Pulumi: env fragments are read off each component's `env`; ordering
+ * dependencies that Pulumi can't infer are passed as `dependsOn`; cross-module
+ * values (table ARNs, the Cognito pool ARN) are passed as typed constructor
+ * args, which both provide the value and record the dependency.
  *
- * Idiomatic Pulumi: resources are created as a side effect of importing this main
- * program; the stack outputs are the exported bindings at the bottom.
+ * Resources are created as a side effect of constructing the components; the
+ * stack outputs are the exported bindings at the bottom.
  */
-import * as pulumi from "@pulumi/pulumi";
 import * as docker from "@pulumi/docker";
-import type { Platform } from "@airalert/shared/targets.ts";
 import { cfg, platformFor } from "./modules/config.ts";
-import {
-    type DeployContext,
-    type DeployResult,
-    type DeployTable,
-    type EnvMap,
-    resolveDeploy,
-} from "./modules/contract.ts";
 import { ENV as AUTH } from "./modules/auth/module.ts";
-import { table as datastore } from "./modules/datastore/deploy/mod.ts";
-import { table as broker } from "./modules/broker/deploy/mod.ts";
-import { table as auth } from "./modules/auth/deploy/mod.ts";
-import { table as compute } from "./modules/compute/deploy/mod.ts";
-import { table as frontend } from "./modules/frontend/deploy/mod.ts";
+import { DockerDatastore } from "./modules/datastore/deploy/docker.ts";
+import { AwsDatastore } from "./modules/datastore/deploy/aws.ts";
+import { DockerBroker } from "./modules/broker/deploy/docker.ts";
+import { AwsBroker } from "./modules/broker/deploy/aws.ts";
+import { DockerAuth } from "./modules/auth/deploy/docker.ts";
+import { AwsAuth } from "./modules/auth/deploy/aws.ts";
+import { DockerCompute } from "./modules/compute/deploy/docker.ts";
+import { AwsCompute } from "./modules/compute/deploy/aws.ts";
+import { DockerFrontend } from "./modules/frontend/deploy/docker.ts";
 
-/** Modules to compose, in dependency order (each may consume the earlier ones). */
-const MODULES: { name: string; table: DeployTable }[] = [
-    { name: "datastore", table: datastore },
-    { name: "broker", table: broker },
-    { name: "auth", table: auth },
-    { name: "compute", table: compute },
-    { name: "frontend", table: frontend },
-];
+// The shared docker network. The frontend is docker-only (its fallback), so a
+// stack always has at least one container that joins it.
+const net = new docker.Network("airalert-net", { name: "airalert" });
 
-/** The platform a module actually runs on: the requested one, or docker if it has no impl (fallback). */
-function resolvedPlatform(name: string, table: DeployTable): Platform {
-    const requested = platformFor(name);
-    return table[requested] ? requested : "docker";
-}
+// --- datastore ---
+const datastore = platformFor("datastore") === "aws"
+    ? new AwsDatastore("datastore")
+    : new DockerDatastore("datastore", { network: net.name });
 
-// A single shared docker network, created only if some module actually resolves
-// to docker (docker is the fallback, so in practice it almost always does).
-const usesDocker = MODULES.some((m) => resolvedPlatform(m.name, m.table) === "docker");
-const network = usesDocker ? new docker.Network("airalert-net", { name: "airalert" }) : undefined;
+// --- broker --- (docker EMQX starts after Postgres; a runtime dep Pulumi can't infer)
+const broker = platformFor("broker") === "aws"
+    ? new AwsBroker("broker")
+    : new DockerBroker("broker", { network: net.name }, { dependsOn: [datastore] });
 
-// Compose: run each module's chosen deploy, threading env + exports + deps forward.
-const results: Record<string, DeployResult> = {};
-let env: EnvMap = {};
-let deps: pulumi.Resource[] = [];
+// --- auth --- (docker FusionAuth uses the shared Postgres)
+const auth = platformFor("auth") === "aws"
+    ? new AwsAuth("auth")
+    : new DockerAuth("auth", { network: net.name }, { dependsOn: [datastore] });
 
-for (const { name, table } of MODULES) {
-    const platform = resolvedPlatform(name, table);
-    const ctx: DeployContext = {
-        platform,
-        env,
-        dependsOn: deps,
-        results,
-        docker: network ? { networkName: network.name } : undefined,
-    };
-    const result = resolveDeploy(table, platform)(ctx);
-    results[name] = result;
-    env = { ...env, ...result.env };
-    deps = [...deps, ...result.resources];
-}
+// The composed service env every compute service receives.
+const serviceEnv = { ...datastore.env, ...broker.env, ...auth.env };
+
+// --- compute --- (aws needs the auth pool ARN for the gateway authorizer;
+// the datastore is reached via DATABASE_URL in serviceEnv, so it must be
+// datastore/aws — RDS — not the docker container the Lambda couldn't reach)
+const compute = (() => {
+    if (platformFor("compute") === "aws") {
+        if (!(auth instanceof AwsAuth)) {
+            throw new Error("compute/aws requires auth/aws (the API Gateway authorizer needs the user-pool ARN).");
+        }
+        if (!(datastore instanceof AwsDatastore)) {
+            throw new Error("compute/aws requires datastore/aws (the Lambda reaches RDS via DATABASE_URL, not the docker container).");
+        }
+        if (!(broker instanceof AwsBroker)) {
+            throw new Error("compute/aws requires broker/aws (the retrigger uses the broker's SQS delay queue).");
+        }
+        return new AwsCompute("compute", {
+            env: serviceEnv,
+            userPoolArn: auth.userPoolArn,
+            retriggerQueueArn: broker.retriggerQueueArn,
+        }, { dependsOn: [datastore, broker, auth] });
+    }
+    return new DockerCompute("compute", {
+        network: net.name,
+        env: serviceEnv,
+    }, { dependsOn: [datastore, broker, auth] });
+})();
+
+// --- frontend --- (docker-only; served after the api exists)
+const frontend = new DockerFrontend("frontend", {
+    network: net.name,
+}, { dependsOn: [compute] });
 
 // --- Outputs ---
-export const apiUrl = results.compute?.exports?.apiUrl;
-export const frontendUrl = results.frontend?.exports?.frontendUrl;
-export const oidcIssuer = results.auth?.env?.[AUTH.OIDC_ISSUER];
+export const apiUrl = compute.apiUrl;
+export const frontendUrl = frontend.frontendUrl;
+export const oidcIssuer = auth.env[AUTH.OIDC_ISSUER];
 export const mqttEndpoint = `mqtt://localhost:${cfg.mqttPort}`;
 export const emqxDashboardUrl = `http://localhost:${cfg.emqxDashboardPort}`;
 export const authUrl = `http://localhost:${cfg.authPort}`;

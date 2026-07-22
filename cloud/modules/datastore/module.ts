@@ -7,7 +7,8 @@
  * domain handlers, the runtime adapters, and the deploy components alike.
  *
  * Physical **devices** self-register over MQTT; logical **slots** hold the
- * cloud-side settings. Concrete adapters: Postgres (docker), DynamoDB (aws).
+ * cloud-side settings. One concrete adapter — PostgreSQL — serves both platforms
+ * (a local container on docker, Amazon RDS on aws: same driver, same SQL).
  */
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
@@ -47,14 +48,10 @@ export interface BackupStore {
     clearAll(): Promise<void>;
 }
 
-/** Env keys this module's deploy sets and its runtime adapters read (bind points). */
+/** Env keys this module's deploy sets and its runtime adapter reads (bind points). */
 export const ENV = {
-    /** docker (Postgres): full connection URL. */
+    /** PostgreSQL connection URL — docker container or Amazon RDS. */
     DATABASE_URL: "DATABASE_URL",
-    /** aws (DynamoDB): table names. */
-    DEVICES_TABLE: "DEVICES_TABLE",
-    SLOTS_TABLE: "SLOTS_TABLE",
-    MEASUREMENTS_TABLE: "MEASUREMENTS_TABLE",
 } as const;
 
 export const descriptor = {

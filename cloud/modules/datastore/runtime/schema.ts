@@ -1,6 +1,10 @@
--- AirAlert PostgreSQL schema (docker platform datastore) — registration model.
--- Applied idempotently by PostgresDatastore.init() on service boot.
-
+/**
+ * AirAlert PostgreSQL schema (registration model) — applied idempotently by
+ * PostgresDatastore.init(). Kept as a TS string (not a .sql file read at runtime)
+ * so the single adapter works on both Deno (docker) and the bundled Node Lambda
+ * (aws / RDS), where there is no `Deno.readTextFile` and no schema file on disk.
+ */
+export const SCHEMA = `
 -- Physical, self-registered devices.
 CREATE TABLE IF NOT EXISTS devices (
     id          TEXT PRIMARY KEY,
@@ -33,6 +37,7 @@ CREATE INDEX IF NOT EXISTS measurements_ts_idx ON measurements (ts);
 
 -- Broker credentials the broker (EMQX) authenticates against — the shared
 -- service + registration accounts (sha256(salt || password), salt_position = prefix).
+-- Unused on aws (IoT Core), harmless if present.
 CREATE TABLE IF NOT EXISTS mqtt_credentials (
     username        TEXT PRIMARY KEY,
     salt            TEXT        NOT NULL,
@@ -40,3 +45,4 @@ CREATE TABLE IF NOT EXISTS mqtt_credentials (
     kind            TEXT        NOT NULL DEFAULT 'service',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+`;

@@ -42,3 +42,8 @@ export const deviceMqtt = {
     port: Number(env(ENV.DEVICE_MQTT_PORT, "1883")),
     useTls: envBool(ENV.DEVICE_MQTT_USE_TLS, false),
 };
+
+/** aws retrigger: the SQS delay queue the ingest enqueues onto. */
+export const retriggerConfig = {
+    queueUrl: env(ENV.RETRIGGER_QUEUE_URL, ""),
+};

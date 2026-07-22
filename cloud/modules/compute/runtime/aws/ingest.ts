@@ -1,61 +1,48 @@
-import { IoTDataPlaneClient, PublishCommand } from "@aws-sdk/client-iot-data-plane";
-import {
-    controllerIdFromTopic,
-    DEVICE_STATUS,
-    REGISTRATION_TOPIC,
-    TASK_NAME_SENSOR,
-    taskTopic,
-    TOPIC_SEGMENT_SENSOR,
-    TOPIC_SEGMENT_STATUS,
-} from "@airalert/shared";
-import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
-
-import { awsConfig } from "../../../datastore/runtime/config.ts";
-import { DynamoDatastore } from "../../../datastore/runtime/dynamo.ts";
-
 /**
- * AWS ingest Lambda (registration model). Invoked by IoT rules that forward
- *   SELECT topic() as topic, * as payload FROM 'registration'
- *   SELECT topic() as topic, * as payload FROM '+/sensor'
- * (device online/offline is best driven by IoT lifecycle presence events).
+ * ingest entrypoint (aws) — one Lambda, two triggers:
  *
- * Dispatches to the shared handlers, then — after the slot interval — re-triggers
- * a measurement on `<id>/task`. The Lambda timeout must exceed the interval.
+ *  - **IoT rules** forward `registration` / `+/sensor` / `+/status`; each event
+ *    goes to the shared `dispatch`, which stores the measurement and reports
+ *    whether a re-trigger is due. If so, the broker's SQS delay queue is asked to
+ *    deliver a retrigger after the interval — no Lambda sleep.
+ *  - **SQS** delivers that delayed message back here; the broker then publishes
+ *    the actual `<id>/task` over IoT Core.
+ *
+ * The datastore is PostgreSQL (Amazon RDS) via the same adapter; the schema is
+ * ensured once per cold start.
  */
-const datastore = new DynamoDatastore();
-const iotData = new IoTDataPlaneClient({ region: awsConfig.region });
+import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
+import { publishTask, scheduleRetrigger } from "../../../broker/runtime/aws/retrigger.ts";
+import { dispatch } from "../ingest.ts";
+
+const datastore = new PostgresDatastore();
+await datastore.init();
 
 interface IotEvent {
     topic: string;
     payload: unknown;
 }
-const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+interface SqsEvent {
+    Records: { body: string }[];
+}
 
-export async function handler(event: IotEvent): Promise<void> {
-    const { topic, payload } = event;
+function isSqsEvent(event: unknown): event is SqsEvent {
+    return typeof event === "object" && event !== null && Array.isArray((event as SqsEvent).Records);
+}
 
-    if (topic === REGISTRATION_TOPIC) {
-        await handleAnnounce(datastore, payload);
-        return;
-    }
-    const deviceId = controllerIdFromTopic(topic);
-    if (!deviceId) return;
-
-    if (topic.endsWith(`/${TOPIC_SEGMENT_STATUS}`)) {
-        const online = payload === DEVICE_STATUS.ONLINE ||
-            (payload as { status?: string })?.status === DEVICE_STATUS.ONLINE;
-        await setDeviceOnline(datastore, deviceId, online);
-        return;
-    }
-    if (topic.endsWith(`/${TOPIC_SEGMENT_SENSOR}`)) {
-        const result = await handleMeasurement(datastore, deviceId, payload);
-        if (result.stored && result.retriggerAfterSec !== undefined) {
-            await sleep(result.retriggerAfterSec * 1000);
-            await iotData.send(new PublishCommand({
-                topic: taskTopic(deviceId),
-                qos: 0,
-                payload: Buffer.from(JSON.stringify({ name: TASK_NAME_SENSOR })),
-            }));
+export async function handler(event: IotEvent | SqsEvent): Promise<void> {
+    // SQS-delayed retrigger: fire the actual task now.
+    if (isSqsEvent(event)) {
+        for (const record of event.Records) {
+            const { deviceId } = JSON.parse(record.body) as { deviceId: string };
+            await publishTask(deviceId);
         }
+        return;
+    }
+
+    // IoT-rule message: store it, then enqueue the next retrigger (delayed by SQS).
+    const { deviceId, retriggerAfterSec } = await dispatch(datastore, event.topic, event.payload);
+    if (deviceId && retriggerAfterSec !== undefined) {
+        await scheduleRetrigger(deviceId, retriggerAfterSec);
     }
 }
