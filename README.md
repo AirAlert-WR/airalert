@@ -19,12 +19,12 @@ airalert/
 │   ├── Pulumi.yaml, package.json, deno.json   # Pulumi (Bun) + cloud-only deps live here
 │   ├── stack.ts                # COMPOSE (Bun): picks a platform per module + wires them
 │   ├── modules/                # one folder per service — its whole vertical slice:
-│   │   ├── contract.ts, config.ts  #   deploy contract (Deploy·DeployTable) + central config
+│   │   ├── config.ts           #   central deploy config (cfg + per-module platform)
 │   │   ├── images.ts, podman.ts    #   Pulumi-free SSOT: image tags + the NixOS/Podman view
 │   │   └── <service>/
 │   │       ├── module.ts       #   neutral contract: port/ENV/descriptor (no framework)
 │   │       ├── runtime/        #   the service itself (Deno adapters, SPA, …)
-│   │       └── deploy/{docker,aws}  #   Pulumi Deploy per platform (docker is the fallback)
+│   │       └── deploy/{docker,aws}  #   a Pulumi ComponentResource per platform (docker is the fallback)
 │   ├── core/                   # DOMAIN (Deno): handlers — no framework/driver/SDK
 │   └── admin/                  # portable-instance CLI over the ports
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema)
@@ -62,10 +62,13 @@ plus one crate per hardware target (`rpi`, `esp32`). It is built out-of-band
 
 ## Platform abstraction
 
-Each module's `deploy/` provides a `DeployTable` — one `Deploy` per platform,
-with docker as the default and fallback (docker runs everywhere, including cloud
-VMs). Choose per module with `pulumi config set airalert:<module>Platform <name>`,
-or set a global default with `airalert:platform`.
+Each module's `deploy/` provides one `ComponentResource` per platform (e.g.
+`DockerDatastore` / `AwsDatastore`), with docker as the default and fallback
+(docker runs everywhere, including cloud VMs). `stack.ts` picks the class and
+wires them — env fragments read off each component's `env`, ordering via
+`dependsOn`, cross-module values (ARNs) as typed constructor args. Choose per
+module with `pulumi config set airalert:<module>Platform <name>`, or set a global
+default with `airalert:platform`.
 
 | Module | docker (self-hosted) | aws | azure *(planned)* |
 |-----------|----------------------|-----------------|-------------------|

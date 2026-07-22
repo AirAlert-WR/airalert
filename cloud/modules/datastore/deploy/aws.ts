@@ -1,47 +1,51 @@
 /**
- * datastore · aws deploy — DynamoDB tables.
+ * datastore · aws deploy — DynamoDB tables as a Pulumi ComponentResource.
  *
- * A `Deploy` (contract.ts): provisions the three registration-model tables and
- * returns their names as env bind points. The table **ARNs** are published via
- * `exports` so the compute module's Lambda IAM policy can scope itself to them
- * (env strings can't carry that) — read as `ctx.results.datastore.exports`.
+ * Exposes the table names as its env contribution, plus the table **ARNs** as a
+ * typed output the compute module's Lambda IAM policy scopes itself to — passing
+ * that output to the compute component both provides the value and records the
+ * dependency (no env string could carry an ARN).
  */
 import * as aws from "@pulumi/aws";
-import type { Deploy, DeployResult } from "../../contract.ts";
+import * as pulumi from "@pulumi/pulumi";
+import { type EnvMap } from "../../config.ts";
 import { ENV } from "../module.ts";
 
-export const deploy: Deploy = (): DeployResult => {
-    const devices = new aws.dynamodb.Table("devices", {
-        billingMode: "PAY_PER_REQUEST",
-        hashKey: "id",
-        attributes: [{ name: "id", type: "S" }],
-    });
-    const slots = new aws.dynamodb.Table("slots", {
-        billingMode: "PAY_PER_REQUEST",
-        hashKey: "id",
-        attributes: [{ name: "id", type: "S" }],
-    });
-    const measurements = new aws.dynamodb.Table("measurements", {
-        billingMode: "PAY_PER_REQUEST",
-        hashKey: "device_id",
-        rangeKey: "ts",
-        attributes: [
-            { name: "device_id", type: "S" },
-            { name: "ts", type: "S" },
-        ],
-    });
+export class AwsDatastore extends pulumi.ComponentResource {
+    /** Env fragment injected into the services (table names). */
+    readonly env: EnvMap;
+    /** Table ARNs for the compute Lambda IAM policy. */
+    readonly tableArns: pulumi.Output<string>[];
 
-    return {
-        env: {
+    constructor(name: string, opts?: pulumi.ComponentResourceOptions) {
+        super("airalert:datastore:Dynamo", name, {}, opts);
+
+        const devices = new aws.dynamodb.Table("devices", {
+            billingMode: "PAY_PER_REQUEST",
+            hashKey: "id",
+            attributes: [{ name: "id", type: "S" }],
+        }, { parent: this });
+        const slots = new aws.dynamodb.Table("slots", {
+            billingMode: "PAY_PER_REQUEST",
+            hashKey: "id",
+            attributes: [{ name: "id", type: "S" }],
+        }, { parent: this });
+        const measurements = new aws.dynamodb.Table("measurements", {
+            billingMode: "PAY_PER_REQUEST",
+            hashKey: "device_id",
+            rangeKey: "ts",
+            attributes: [
+                { name: "device_id", type: "S" },
+                { name: "ts", type: "S" },
+            ],
+        }, { parent: this });
+
+        this.env = {
             [ENV.DEVICES_TABLE]: devices.name,
             [ENV.SLOTS_TABLE]: slots.name,
             [ENV.MEASUREMENTS_TABLE]: measurements.name,
-        },
-        exports: {
-            devicesArn: devices.arn,
-            slotsArn: slots.arn,
-            measurementsArn: measurements.arn,
-        },
-        resources: [devices, slots, measurements],
-    };
-};
+        };
+        this.tableArns = [devices.arn, slots.arn, measurements.arn];
+        this.registerOutputs({ env: this.env, tableArns: this.tableArns });
+    }
+}

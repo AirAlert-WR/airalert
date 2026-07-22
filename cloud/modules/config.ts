@@ -11,6 +11,13 @@ import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
 // Image tags + kickstart are the Pulumi-free SSOT (also read by the Nix generator).
 export { FUSIONAUTH_KICKSTART, IMAGES } from "./images.ts";
 
+/**
+ * Env fragment (bind points) a module's deploy contributes to the services that
+ * consume it. The only shared deploy type — everything else is a plain
+ * `pulumi.ComponentResource`, so there is no bespoke deploy framework.
+ */
+export type EnvMap = Record<string, pulumi.Input<string>>;
+
 const c = new pulumi.Config();
 
 /** Absolute path to the repo root (Docker build context). */
