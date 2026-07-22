@@ -13,7 +13,7 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"]
   },
   "imports": {
-    "@airalert/shared": "../../../shared/src/mod.ts",
+    "@airalert/shared": "../../../../shared/src/mod.ts",
     "solid-js": "npm:solid-js@^1.9.3",
     "solid-js/": "npm:/solid-js@^1.9.3/",
     "@solidjs/router": "npm:@solidjs/router@^0.15.2",

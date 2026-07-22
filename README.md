@@ -15,40 +15,46 @@ implementations selected **per module**.
 
 ```
 airalert/
-├── Pulumi.yaml, package.json   # central Pulumi deploy — runs on Bun, at the root
-├── stack.ts                    # COMPOSE (Bun): picks a platform per module + wires them
-├── modules/                    # one folder per service — its whole vertical slice:
-│   ├── contract.ts, config.ts  #   deploy contract (Deploy·DeployTable) + central config
-│   ├── images.ts, podman.ts    #   Pulumi-free SSOT: image tags + the NixOS/Podman view
-│   └── <service>/
-│       ├── module.ts           #   neutral contract: port/ENV/descriptor (no framework)
-│       ├── runtime/            #   the service itself (Deno adapters, SPA, …)
-│       └── deploy/{docker,aws} #   Pulumi Deploy per platform (docker is the fallback)
-├── core/                       # DOMAIN (Deno): handlers — no framework/driver/SDK
-│   └── handlers/               #   business logic (devices, slots, data, ingest)
+├── cloud/                      # the server side — one Deno workspace member
+│   ├── Pulumi.yaml, package.json, deno.json   # Pulumi (Bun) + cloud-only deps live here
+│   ├── stack.ts                # COMPOSE (Bun): picks a platform per module + wires them
+│   ├── modules/                # one folder per service — its whole vertical slice:
+│   │   ├── contract.ts, config.ts  #   deploy contract (Deploy·DeployTable) + central config
+│   │   ├── images.ts, podman.ts    #   Pulumi-free SSOT: image tags + the NixOS/Podman view
+│   │   └── <service>/
+│   │       ├── module.ts       #   neutral contract: port/ENV/descriptor (no framework)
+│   │       ├── runtime/        #   the service itself (Deno adapters, SPA, …)
+│   │       └── deploy/{docker,aws}  #   Pulumi Deploy per platform (docker is the fallback)
+│   ├── core/                   # DOMAIN (Deno): handlers — no framework/driver/SDK
+│   └── admin/                  # portable-instance CLI over the ports
 ├── shared/                     # single source of truth: Zod domain + MQTT types (→ JSON Schema)
-└── controller/                 # device firmware — Rust workspace (rpi, esp32); built out-of-band
+├── controller/                 # device firmware — Rust workspace (rpi, esp32); built out-of-band
+└── nix/                        # thin NixOS module + generator (reads cloud/modules/podman.ts)
 ```
 
-A module owns its whole vertical slice. **`module.ts`** is the neutral contract
-(the runtime port, the ENV bind points, the descriptor) with zero framework
-dependencies, so handlers, runtime adapters and deploy all import it without
-inheriting Pulumi. **`runtime/`** is the service (docker uses Hono + Postgres;
-AWS uses Lambda + DynamoDB). **`deploy/<platform>.ts`** provisions that platform's
-native resources. `stack.ts` reads each module's descriptor, picks a platform,
-and threads the env + non-env exports + dependencies from one module to the next.
-The same `core/` handlers run everywhere.
+Top level = the three real worlds: **`cloud/`** (server), **`controller/`**
+(firmware), **`shared/`** (the SSOT both consume). A module owns its whole
+vertical slice: **`module.ts`** is the neutral contract (runtime port, ENV bind
+points, descriptor) with zero framework dependencies, so handlers, runtime
+adapters and deploy all import it without inheriting Pulumi. **`runtime/`** is the
+service (docker uses Hono + Postgres; AWS uses Lambda + DynamoDB).
+**`deploy/<platform>.ts`** provisions that platform's native resources. `stack.ts`
+reads each module's descriptor, picks a platform, and threads the env + non-env
+exports + dependencies from one module to the next. The same `cloud/core/`
+handlers run everywhere.
 
 ## Runtimes
 
 Everything runs on **[Deno](https://deno.com/)** — the `shared/` type package,
-`core/`, the modules' `runtime/`, tooling, and the frontend SPA (Vite executes
-under Deno).
+`cloud/core/`, the modules' `runtime/`, tooling, and the frontend SPA (Vite
+executes under Deno). The Deno workspace has two members: `shared/` (owns `zod`)
+and `cloud/` (owns the server-side deps: hono, jose, postgres, mqtt, aws-sdk).
 
-The **one exception** is the Pulumi program (`stack.ts` + `modules/**/deploy`):
+The **one exception** is the Pulumi program (`cloud/stack.ts` + `cloud/modules/**/deploy`):
 Pulumi has no official Deno runtime ([pulumi/pulumi#3838](https://github.com/pulumi/pulumi/issues/3838)),
-so it runs on **[Bun](https://bun.sh/)**. Its `package.json` lives at the root;
-Deno's config coexists via `deno.json` (`nodeModulesDir: none`).
+so it runs on **[Bun](https://bun.sh/)**. Its `package.json` lives in `cloud/`;
+run `pulumi up` from there. Deno's config coexists via the workspace `deno.json`
+files (`nodeModulesDir: none`).
 
 The controller is a **Rust** workspace (`controller/`): a shared `no_std` core
 plus one crate per hardware target (`rpi`, `esp32`). It is built out-of-band

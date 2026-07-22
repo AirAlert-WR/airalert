@@ -14,10 +14,10 @@ replacement for it.
 ## How it stays in sync (config-as-code)
 
 The container set is **generated** from the same Pulumi-free descriptor + image
-SSOT the docker deploys draw from (`modules/podman.ts`, `modules/images.ts`):
+SSOT the docker deploys draw from (`cloud/modules/podman.ts`, `cloud/modules/images.ts`):
 
 ```
-modules/podman.ts (+ images.ts) ──► nix/generate-stack.ts ──► nix/nixos/stack.generated.nix
+cloud/modules/podman.ts (+ images.ts) ──► nix/generate-stack.ts ──► nix/nixos/stack.generated.nix
    (images, ports, env — SSOT)          (renderer)                (oci-containers attrset)
                                                               └─► nix/nixos/config/{emqx.conf,
                                                                     kickstart.json, *.sql}
@@ -55,5 +55,5 @@ resolve each other by name), wires the generated containers via
 `virtualisation.oci-containers`, and optionally opens the published ports.
 
 > The `api` and `ingest` images (`airalert/api:latest`, `airalert/ingest:latest`)
-> are built from `modules/compute/runtime/docker/Dockerfile.*` — build and load
+> are built from `cloud/modules/compute/runtime/docker/Dockerfile.*` — build and load
 > them into Podman (or push to a registry the host can reach) before starting the stack.

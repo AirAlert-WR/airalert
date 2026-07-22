@@ -19,7 +19,7 @@ function toEnvList(env: EnvMap): pulumi.Input<string>[] {
 }
 
 export const deploy: Deploy = (ctx): DeployResult => {
-    const runtime = "modules/compute/runtime/docker";
+    const runtime = "cloud/modules/compute/runtime/docker";
     const build = (svc: string, dockerfile: string) =>
         new docker.Image(`${svc}-image`, {
             imageName: `airalert/${svc}:latest`,

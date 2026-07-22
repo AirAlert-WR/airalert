@@ -19,7 +19,7 @@ export const deploy: Deploy = (ctx): DeployResult => {
         skipPush: true,
         build: {
             context: repoRoot,
-            dockerfile: resolve(repoRoot, "modules/frontend/runtime/Dockerfile"),
+            dockerfile: resolve(repoRoot, "cloud/modules/frontend/runtime/Dockerfile"),
             platform: "linux/amd64",
             args: {
                 VITE_API_URL: apiUrl,

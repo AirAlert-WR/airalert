@@ -1,42 +1,21 @@
 {
-  "//": "AirAlert monorepo — Deno workspace root. The Pulumi program (stack.ts + modules/**/deploy) runs on Bun (Pulumi has no official Deno runtime) and uses the root package.json; everything else (core, modules/**/runtime, admin) runs on Deno.",
+  "//": "AirAlert monorepo — Deno workspace root. Only shared glue lives here; the cloud member (cloud/deno.json) owns the server-side deps. shared/ owns zod. The controller (Rust) and nix/ are outside the Deno graph.",
   "nodeModulesDir": "none",
   "workspace": [
     "./shared",
-    "./core"
+    "./cloud"
   ],
   "exclude": [
-    "modules/frontend/runtime",
+    "cloud/modules/frontend/runtime",
+    "cloud/node_modules",
     "node_modules"
   ],
   "imports": {
     "@airalert/shared": "./shared/src/mod.ts",
-    "@airalert/shared/": "./shared/src/",
-    "@airalert/core": "./core/mod.ts",
-    "@airalert/core/": "./core/",
-    "@airalert/modules/": "./modules/",
-    "zod": "npm:zod@^3.23.8",
-    "zod-to-json-schema": "npm:zod-to-json-schema@^3.24.1",
-    "hono": "npm:hono@^4.6.0",
-    "hono/": "npm:/hono@^4.6.0/",
-    "jose": "npm:jose@^5.9.0",
-    "postgres": "npm:postgres@^3.4.4",
-    "mqtt": "npm:mqtt@^5.10.0",
-    "jszip": "npm:jszip@^3.10.1",
-    "@aws-sdk/client-s3": "npm:@aws-sdk/client-s3@^3.658.0",
-    "@aws-sdk/client-dynamodb": "npm:@aws-sdk/client-dynamodb@^3.658.0",
-    "@aws-sdk/lib-dynamodb": "npm:@aws-sdk/lib-dynamodb@^3.658.0",
-    "@aws-sdk/client-iot": "npm:@aws-sdk/client-iot@^3.658.0",
-    "@aws-sdk/client-iot-data-plane": "npm:@aws-sdk/client-iot-data-plane@^3.658.0"
+    "@airalert/shared/": "./shared/src/"
   },
   "tasks": {
-    "gen:types": "deno run -A shared/scripts/generate.ts",
-    "build:aws": "deno run -A modules/compute/runtime/aws/build.ts",
-    "check": "deno check core/mod.ts modules/compute/runtime/docker/api.ts modules/compute/runtime/docker/ingest.ts modules/compute/runtime/aws/api.ts modules/compute/runtime/aws/ingest.ts admin/cli.ts",
-    "test": "deno test -A core",
-    "api": "deno run -A --watch modules/compute/runtime/docker/api.ts",
-    "ingest": "deno run -A --watch modules/compute/runtime/docker/ingest.ts",
-    "admin": "deno run -A admin/cli.ts"
+    "gen:types": "deno run -A shared/scripts/generate.ts"
   },
   "fmt": {
     "useTabs": false,

@@ -1,7 +1,7 @@
 /**
  * Render the config-as-code Podman stack into a NixOS `oci-containers` attrset.
  *
- * Reads the single stack descriptor (`modules/podman.ts`) — the same image tags
+ * Reads the single stack descriptor (`cloud/modules/podman.ts`) — the same image tags
  * + config-as-code builders the Pulumi docker deploys use — and emits:
  *
  *   nix/nixos/stack.generated.nix     the container attrset (function of configDir)
@@ -16,10 +16,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { FUSIONAUTH_KICKSTART } from "../modules/images.ts";
-import { type PodmanService, podmanStack } from "../modules/podman.ts";
-import { buildEmqxConfig } from "../modules/broker/deploy/emqx_config.ts";
-import { buildKickstart } from "../modules/auth/deploy/kickstart.ts";
+import { FUSIONAUTH_KICKSTART } from "../cloud/modules/images.ts";
+import { type PodmanService, podmanStack } from "../cloud/modules/podman.ts";
+import { buildEmqxConfig } from "../cloud/modules/broker/deploy/emqx_config.ts";
+import { buildKickstart } from "../cloud/modules/auth/deploy/kickstart.ts";
 
 const here = dirname(fileURLToPath(import.meta.url)); // nix/
 const NIXOS_DIR = join(here, "nixos");

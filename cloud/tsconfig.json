@@ -1,0 +1,22 @@
+{
+  "//": "Bun/Pulumi (deploy) side, scoped to cloud/. Covers stack.ts, the modules/ deploy code (config, contract, images, podman, each module's deploy/) and the Nix generator (../nix). The neutral module.ts and Deno runtime/ live outside — they type-check under Deno.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022"],
+    "types": ["node", "bun"],
+    "baseUrl": ".",
+    "paths": {
+      "@airalert/shared": ["../shared/src/mod.ts"],
+      "@airalert/shared/*": ["../shared/src/*"],
+      "zod": ["node_modules/zod"]
+    }
+  },
+  "include": ["stack.ts", "modules/config.ts", "modules/contract.ts", "modules/images.ts", "modules/podman.ts", "modules/**/deploy/**/*.ts", "../nix/generate-stack.ts"]
+}
