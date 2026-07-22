@@ -12,6 +12,7 @@
  * those outputs both provides the value and records the dependency.
  */
 import * as aws from "@pulumi/aws";
+import * as apigateway from "@pulumi/aws-apigateway";
 import * as pulumi from "@pulumi/pulumi";
 import { type EnvMap } from "../../config.ts";
 
@@ -113,50 +114,27 @@ export class AwsCompute extends pulumi.ComponentResource {
         return role;
     }
 
-    /** REST API with a {proxy+} catch-all behind a Cognito authorizer. */
+    /**
+     * REST API with a `{proxy+}` catch-all forwarding every method to the api
+     * Lambda, behind a Cognito authorizer. `@pulumi/aws-apigateway`'s RestAPI
+     * component handles the stage/deployment/integration/permission plumbing; a
+     * Cognito authorizer is simply a route authorizer carrying the pool ARNs.
+     */
     private restApi(fn: aws.lambda.Function, userPoolArn: pulumi.Input<string>): pulumi.Output<string> {
-        const api = new aws.apigateway.RestApi("api", { name: "AirAlertApi" }, { parent: this });
-        const authorizer = new aws.apigateway.Authorizer("cognito", {
-            restApi: api.id,
-            type: "COGNITO_USER_POOLS",
-            providerArns: [userPoolArn],
-            identitySource: "method.request.header.Authorization",
-        }, { parent: this });
-        const proxy = new aws.apigateway.Resource("proxy", {
-            restApi: api.id,
-            parentId: api.rootResourceId,
-            pathPart: "{proxy+}",
-        }, { parent: this });
-        const method = new aws.apigateway.Method("proxy-any", {
-            restApi: api.id,
-            resourceId: proxy.id,
-            httpMethod: "ANY",
-            authorization: "COGNITO_USER_POOLS",
-            authorizerId: authorizer.id,
-        }, { parent: this });
-        const integration = new aws.apigateway.Integration("proxy-lambda", {
-            restApi: api.id,
-            resourceId: proxy.id,
-            httpMethod: method.httpMethod,
-            integrationHttpMethod: "POST",
-            type: "AWS_PROXY",
-            uri: fn.invokeArn,
-        }, { parent: this });
-        new aws.lambda.Permission("api-invoke", {
-            action: "lambda:InvokeFunction",
-            "function": fn.name,
-            principal: "apigateway.amazonaws.com",
-            sourceArn: pulumi.interpolate`${api.executionArn}/*/*`,
-        }, { parent: this });
-        const deployment = new aws.apigateway.Deployment("deploy", {
-            restApi: api.id,
-        }, { parent: this, dependsOn: [integration] });
-        const stage = new aws.apigateway.Stage("dev", {
-            restApi: api.id,
-            deployment: deployment.id,
+        const api = new apigateway.RestAPI("api", {
             stageName: "dev",
+            routes: [{
+                path: "/{proxy+}",
+                method: "ANY",
+                eventHandler: fn,
+                authorizers: [{
+                    parameterName: "Authorization",
+                    identitySource: ["method.request.header.Authorization"],
+                    providerARNs: [userPoolArn],
+                }],
+            }],
         }, { parent: this });
-        return stage.invokeUrl;
+        return api.url;
     }
 
     /** IoT rules delivering `+/sensor` measurements and `registration` to the ingest Lambda. */

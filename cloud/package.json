@@ -5,6 +5,7 @@
   "description": "AirAlert — Pulumi program (runs on Bun). Central deploy service for the whole monorepo.",
   "dependencies": {
     "@pulumi/aws": "^6.55.0",
+    "@pulumi/aws-apigateway": "^2.0.0",
     "@pulumi/docker": "^4.5.0",
     "@pulumi/pulumi": "^3.140.0"
   },
