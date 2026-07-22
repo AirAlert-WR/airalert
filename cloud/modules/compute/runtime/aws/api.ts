@@ -17,14 +17,17 @@ import {
     updateSlot,
 } from "@airalert/core";
 
-import { DynamoDatastore } from "../../../datastore/runtime/dynamo.ts";
+import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
 
 /**
  * AWS API Lambda (registration model): maps API Gateway proxy events to the
  * shared handlers. Auth is the API Gateway Cognito authorizer — the same
- * handlers as the docker Hono adapter run here.
+ * handlers as the docker Hono adapter run here. The datastore is PostgreSQL
+ * (Amazon RDS) via the same adapter the docker services use; the schema is
+ * ensured once per cold start.
  */
-const datastore = new DynamoDatastore();
+const datastore = new PostgresDatastore();
+await datastore.init();
 const CORS = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
 const json = (statusCode: number, body: unknown): APIGatewayProxyResult => ({
     statusCode,

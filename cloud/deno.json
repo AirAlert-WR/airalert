@@ -15,8 +15,6 @@
     "jose": "npm:jose@^5.9.0",
     "postgres": "npm:postgres@^3.4.4",
     "mqtt": "npm:mqtt@^5.10.0",
-    "@aws-sdk/client-dynamodb": "npm:@aws-sdk/client-dynamodb@^3.658.0",
-    "@aws-sdk/lib-dynamodb": "npm:@aws-sdk/lib-dynamodb@^3.658.0",
     "@aws-sdk/client-iot-data-plane": "npm:@aws-sdk/client-iot-data-plane@^3.658.0"
   },
   "tasks": {

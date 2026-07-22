@@ -2,14 +2,14 @@
  * compute · aws deploy — api + ingest as Lambda (ComponentResource).
  *
  * The same @airalert/core handlers run as Node Lambda functions behind API
- * Gateway (Cognito authorizer) and IoT Core topic rules, over DynamoDB. The
- * Lambda code is the bundle produced by `deno task build:aws` (dist/aws/<name>);
- * run it before `pulumi up` on this platform.
+ * Gateway (Cognito authorizer) and IoT Core topic rules, over PostgreSQL (RDS,
+ * reached with the DATABASE_URL in the composed env). The Lambda code is the
+ * bundle produced by `deno task build:aws` (dist/aws/<name>); run it before
+ * `pulumi up` on this platform.
  *
- * Cross-module wiring is now typed constructor args: the DynamoDB table ARNs
- * (from the datastore component) scope the Lambda IAM policy, and the Cognito
- * user-pool ARN (from the auth component) drives the gateway authorizer. Passing
- * those outputs both provides the value and records the dependency.
+ * The only typed cross-module arg is the Cognito user-pool ARN (from the auth
+ * component) that drives the gateway authorizer — passing that output both
+ * provides the value and records the dependency.
  */
 import * as aws from "@pulumi/aws";
 import * as apigateway from "@pulumi/aws-apigateway";
@@ -17,10 +17,8 @@ import * as pulumi from "@pulumi/pulumi";
 import { type EnvMap } from "../../config.ts";
 
 export interface AwsComputeArgs {
-    /** The fully-composed service env (datastore + broker + auth bind points). */
+    /** The fully-composed service env (datastore + broker + auth bind points, incl. DATABASE_URL). */
     env: EnvMap;
-    /** DynamoDB table ARNs (from the datastore component) for the Lambda IAM policy. */
-    tableArns: pulumi.Input<string>[];
     /** Cognito user-pool ARN (from the auth component) for the gateway authorizer. */
     userPoolArn: pulumi.Input<string>;
 }
@@ -32,7 +30,7 @@ export class AwsCompute extends pulumi.ComponentResource {
     constructor(name: string, args: AwsComputeArgs, opts?: pulumi.ComponentResourceOptions) {
         super("airalert:compute:Lambda", name, {}, opts);
 
-        const role = this.lambdaRole(args.tableArns);
+        const role = this.lambdaRole();
 
         const api = new aws.lambda.Function("api", {
             runtime: "nodejs20.x",
@@ -58,8 +56,13 @@ export class AwsCompute extends pulumi.ComponentResource {
         this.registerOutputs({ apiUrl: this.apiUrl });
     }
 
-    /** Lambda execution role with access to the DynamoDB tables and IoT. */
-    private lambdaRole(tableArns: pulumi.Input<string>[]): aws.iam.Role {
+    /**
+     * Lambda execution role. The datastore is RDS (reached over the network with
+     * the password in `DATABASE_URL`, so no data-plane IAM), leaving basic
+     * execution logging + the IoT actions the ingest retrigger and device
+     * provisioning use.
+     */
+    private lambdaRole(): aws.iam.Role {
         const role = new aws.iam.Role("lambda-role", {
             assumeRolePolicy: JSON.stringify({
                 Version: "2012-10-17",
@@ -76,39 +79,25 @@ export class AwsCompute extends pulumi.ComponentResource {
         }, { parent: this });
         new aws.iam.RolePolicy("lambda-inline", {
             role: role.id,
-            policy: pulumi.jsonStringify({
+            policy: JSON.stringify({
                 Version: "2012-10-17",
-                Statement: [
-                    {
-                        Effect: "Allow",
-                        Action: [
-                            "dynamodb:GetItem",
-                            "dynamodb:PutItem",
-                            "dynamodb:UpdateItem",
-                            "dynamodb:DeleteItem",
-                            "dynamodb:Scan",
-                            "dynamodb:Query",
-                        ],
-                        Resource: tableArns,
-                    },
-                    {
-                        Effect: "Allow",
-                        Action: [
-                            "iot:CreateThing",
-                            "iot:DeleteThing",
-                            "iot:CreateKeysAndCertificate",
-                            "iot:AttachThingPrincipal",
-                            "iot:DetachThingPrincipal",
-                            "iot:AttachPolicy",
-                            "iot:ListThingPrincipals",
-                            "iot:UpdateCertificate",
-                            "iot:DeleteCertificate",
-                            "iot:DescribeEndpoint",
-                            "iot:Publish",
-                        ],
-                        Resource: "*",
-                    },
-                ],
+                Statement: [{
+                    Effect: "Allow",
+                    Action: [
+                        "iot:CreateThing",
+                        "iot:DeleteThing",
+                        "iot:CreateKeysAndCertificate",
+                        "iot:AttachThingPrincipal",
+                        "iot:DetachThingPrincipal",
+                        "iot:AttachPolicy",
+                        "iot:ListThingPrincipals",
+                        "iot:UpdateCertificate",
+                        "iot:DeleteCertificate",
+                        "iot:DescribeEndpoint",
+                        "iot:Publish",
+                    ],
+                    Resource: "*",
+                }],
             }),
         }, { parent: this });
         return role;

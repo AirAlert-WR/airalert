@@ -48,18 +48,19 @@ const auth = platformFor("auth") === "aws"
 // The composed service env every compute service receives.
 const serviceEnv = { ...datastore.env, ...broker.env, ...auth.env };
 
-// --- compute --- (aws needs the datastore table ARNs + the auth pool ARN)
+// --- compute --- (aws needs the auth pool ARN for the gateway authorizer;
+// the datastore is reached via DATABASE_URL in serviceEnv, so it must be
+// datastore/aws — RDS — not the docker container the Lambda couldn't reach)
 const compute = (() => {
     if (platformFor("compute") === "aws") {
-        if (!(datastore instanceof AwsDatastore)) {
-            throw new Error("compute/aws requires datastore/aws (the Lambda IAM policy needs the table ARNs).");
-        }
         if (!(auth instanceof AwsAuth)) {
             throw new Error("compute/aws requires auth/aws (the API Gateway authorizer needs the user-pool ARN).");
         }
+        if (!(datastore instanceof AwsDatastore)) {
+            throw new Error("compute/aws requires datastore/aws (the Lambda reaches RDS via DATABASE_URL, not the docker container).");
+        }
         return new AwsCompute("compute", {
             env: serviceEnv,
-            tableArns: datastore.tableArns,
             userPoolArn: auth.userPoolArn,
         }, { dependsOn: [datastore, broker, auth] });
     }

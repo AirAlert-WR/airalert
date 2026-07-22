@@ -1,5 +1,6 @@
-//! Runtime config for the datastore adapters — reads the module's env bind
-//! points. Cross-runtime (Deno for docker, node/Lambda for aws).
+//! Runtime config for the datastore adapter — reads the module's env bind point.
+//! Cross-runtime (Deno for docker, node/Lambda for aws). Both platforms are now
+//! PostgreSQL (a local container / Amazon RDS), so there is one connection URL.
 import { ENV } from "../module.ts";
 
 function env(key: string, fallback: string): string {
@@ -10,15 +11,7 @@ function env(key: string, fallback: string): string {
     return g.Deno?.env.get(key) ?? g.process?.env?.[key] ?? fallback;
 }
 
-/** docker (Postgres) connection. */
+/** PostgreSQL connection (docker container or Amazon RDS — same driver, same SQL). */
 export const dbConfig = {
     url: env(ENV.DATABASE_URL, "postgres://airalert:airalert@localhost:5432/airalert"),
-};
-
-/** aws (DynamoDB) tables + region. */
-export const awsConfig = {
-    region: env("AWS_REGION", "eu-central-1"),
-    devicesTable: env(ENV.DEVICES_TABLE, "AirAlertDevices"),
-    slotsTable: env(ENV.SLOTS_TABLE, "AirAlertSlots"),
-    measurementsTable: env(ENV.MEASUREMENTS_TABLE, "AirAlertMeasurements"),
 };

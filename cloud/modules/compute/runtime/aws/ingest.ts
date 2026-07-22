@@ -10,8 +10,7 @@ import {
 } from "@airalert/shared";
 import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
 
-import { awsConfig } from "../../../datastore/runtime/config.ts";
-import { DynamoDatastore } from "../../../datastore/runtime/dynamo.ts";
+import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
 
 /**
  * AWS ingest Lambda (registration model). Invoked by IoT rules that forward
@@ -20,10 +19,14 @@ import { DynamoDatastore } from "../../../datastore/runtime/dynamo.ts";
  * (device online/offline is best driven by IoT lifecycle presence events).
  *
  * Dispatches to the shared handlers, then — after the slot interval — re-triggers
- * a measurement on `<id>/task`. The Lambda timeout must exceed the interval.
+ * a measurement on `<id>/task`. The Lambda timeout must exceed the interval. The
+ * datastore is PostgreSQL (Amazon RDS) via the same adapter; the schema is
+ * ensured once per cold start.
  */
-const datastore = new DynamoDatastore();
-const iotData = new IoTDataPlaneClient({ region: awsConfig.region });
+const datastore = new PostgresDatastore();
+await datastore.init();
+// The Lambda runtime injects AWS_REGION; fall back for local invocation.
+const iotData = new IoTDataPlaneClient({ region: globalThis.process?.env?.AWS_REGION ?? "eu-central-1" });
 
 interface IotEvent {
     topic: string;

@@ -2,6 +2,7 @@ import postgres from "postgres";
 import type { BackupStore, Datastore } from "../module.ts";
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { dbConfig } from "./config.ts";
+import { SCHEMA } from "./schema.ts";
 import type { CredentialStore, MqttCredential } from "./credential_store.ts";
 
 /** Widest ISO range for an unbounded measurement export. */
@@ -18,8 +19,7 @@ export class PostgresDatastore implements Datastore, BackupStore, CredentialStor
     private readonly sql = postgres(dbConfig.url, { onnotice: () => {} });
 
     async init(): Promise<void> {
-        const ddl = await Deno.readTextFile(new URL("./schema.sql", import.meta.url));
-        await this.sql.unsafe(ddl);
+        await this.sql.unsafe(SCHEMA);
     }
 
     // --- Devices ---
