@@ -8,7 +8,7 @@
  * middleware's inputs, so they are auth's bind points too.
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
-import type { ModuleDescriptor } from "../descriptor.ts";
+import type { ModuleDescriptor } from "@airalert/modules/descriptor.ts";
 
 /** Env keys the auth deploy sets and the compute runtime (middleware) reads. */
 export const ENV = {

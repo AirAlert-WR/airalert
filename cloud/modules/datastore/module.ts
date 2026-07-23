@@ -12,7 +12,7 @@
  */
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
-import type { ModuleDescriptor } from "../descriptor.ts";
+import type { ModuleDescriptor } from "@airalert/modules/descriptor.ts";
 
 export interface Datastore {
     /** Idempotent schema/table bootstrap. */

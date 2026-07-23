@@ -10,7 +10,7 @@
  * and, per the platform rules, the fallback everywhere.
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
-import type { ModuleDescriptor } from "../descriptor.ts";
+import type { ModuleDescriptor } from "@airalert/modules/descriptor.ts";
 
 /** Build-time (Vite) env keys the frontend deploy sets. */
 export const ENV = {

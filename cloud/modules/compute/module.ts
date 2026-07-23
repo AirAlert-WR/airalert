@@ -8,7 +8,7 @@
  * and adds only its own server settings.
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
-import type { ModuleDescriptor } from "../descriptor.ts";
+import type { ModuleDescriptor } from "@airalert/modules/descriptor.ts";
 
 /** Env keys the compute deploy sets and its runtime reads. */
 export const ENV = {

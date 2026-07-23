@@ -15,6 +15,7 @@
     "paths": {
       "@airalert/shared": ["../shared/src/mod.ts"],
       "@airalert/shared/*": ["../shared/src/*"],
+      "@airalert/modules/*": ["modules/*"],
       "zod": ["node_modules/zod"]
     }
   },

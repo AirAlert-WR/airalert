@@ -11,7 +11,7 @@
  * the datastore module (it is a store).
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
-import type { ModuleDescriptor } from "../descriptor.ts";
+import type { ModuleDescriptor } from "@airalert/modules/descriptor.ts";
 
 /** Env keys the broker deploy sets and the compute runtime reads (bind points). */
 export const ENV = {
