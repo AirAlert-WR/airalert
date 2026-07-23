@@ -6,3 +6,6 @@ publish = false
 description = "AirAlert controller build/image orchestration (cargo xtask)"
 
 [dependencies]
+# Shared core — the single source of the ESP32 NVS config wire format, so the
+# provisioner writes exactly what the firmware reads back.
+airalert-controller-core = { path = "../core" }

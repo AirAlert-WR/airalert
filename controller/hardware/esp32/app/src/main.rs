@@ -7,8 +7,9 @@
 //! Runtime: `esp-hal` + Embassy on RISC-V (`riscv32imc-unknown-none-elf`, native
 //! upstream Rust — no vendor toolchain fork). Wi-Fi via `esp-wifi` + `embassy-net`,
 //! MQTT via `rust-mqtt`. The device id is derived from the eFuse MAC (inherently
-//! stable + unique, no flash writes). Wi-Fi/broker settings are compile-time
-//! (see `config.rs`) since the device needs Wi-Fi before it has a network.
+//! stable + unique, no flash writes). Wi-Fi/broker settings are read from NVS at
+//! runtime (`nvs.rs`) — the device needs Wi-Fi before it has a network, so config
+//! is provisioned into flash rather than fetched; `config.rs` is a dev fallback.
 //!
 //! Registration model, identical to the Pi: announce on connect, retained
 //! online/offline status (offline via the MQTT last will), subscribe to the task
@@ -18,7 +19,9 @@
 
 extern crate alloc;
 
+#[cfg(feature = "dev-fallback")]
 mod config;
+mod nvs;
 #[cfg(feature = "provisioning")]
 mod provisioning;
 #[cfg(feature = "esp32-sensors")]
@@ -31,6 +34,7 @@ use alloc::vec::Vec;
 use airalert_controller_core::contract::{
     self, DEVICE_OFFLINE, DEVICE_ONLINE, REGISTRATION_TOPIC, TASK_SENSOR,
 };
+use airalert_controller_core::device_config::DeviceConfig;
 use airalert_controller_core::models::{DataAirQuality, TaskCommand};
 use airalert_controller_core::sensor::{self, Sensor};
 use embassy_executor::Spawner;
@@ -80,23 +84,33 @@ async fn main(spawner: Spawner) {
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]
     );
 
-    // Wi-Fi credentials: compile-time by default; with `provisioning` they come
-    // from flash, falling back to a SoftAP setup portal when the flash is blank.
-    #[cfg(not(feature = "provisioning"))]
-    run_station(
-        spawner,
-        peripherals,
-        device_id,
-        config::WIFI_SSID,
-        config::WIFI_PASSWORD,
-    )
-    .await;
-    #[cfg(feature = "provisioning")]
-    {
-        let mut flash = esp_storage::FlashStorage::new();
-        match provisioning::read_credentials(&mut flash) {
-            Some((ssid, psk)) => run_station(spawner, peripherals, device_id, ssid, psk).await,
-            None => provisioning::run_portal(spawner, peripherals, flash).await,
+    // Runtime configuration: read from NVS/flash first (the primary source, set
+    // by `cargo xtask esp32 provision`). If the flash is blank, fall back to the
+    // compile-time dev config (feature `dev-fallback`), else bring up the setup
+    // portal (feature `provisioning`) or idle. One firmware, config from NVS.
+    let mut flash = esp_storage::FlashStorage::new();
+    let cfg = nvs::read_config(&mut flash);
+    #[cfg(feature = "dev-fallback")]
+    let cfg = cfg.or_else(|| Some(config::fallback_config()));
+
+    match cfg {
+        Some(cfg) => {
+            // Leak to `'static`: the config lives for the whole run.
+            let cfg: &'static DeviceConfig = Box::leak(Box::new(cfg));
+            run_station(spawner, peripherals, device_id, cfg).await;
+        }
+        None => {
+            #[cfg(feature = "provisioning")]
+            provisioning::run_portal(spawner, peripherals, flash).await;
+            #[cfg(not(feature = "provisioning"))]
+            {
+                esp_println::println!(
+                    "no config in NVS; provision it (cargo xtask esp32 provision) or build with dev-fallback"
+                );
+                loop {
+                    Timer::after(Duration::from_secs(60)).await;
+                }
+            }
         }
     }
 }
@@ -107,8 +121,7 @@ async fn run_station(
     spawner: Spawner,
     peripherals: esp_hal::peripherals::Peripherals,
     device_id: alloc::string::String,
-    ssid: &'static str,
-    psk: &'static str,
+    cfg: &'static DeviceConfig,
 ) -> ! {
     // Wi-Fi + network stack.
     let timg0 = TimerGroup::new(peripherals.TIMG0);
@@ -130,7 +143,9 @@ async fn run_station(
         mk_static!(StackResources<4>, StackResources::new()),
         seed,
     );
-    spawner.spawn(connection(controller, ssid, psk)).ok();
+    spawner
+        .spawn(connection(controller, cfg.ssid.as_str(), cfg.psk.as_str()))
+        .ok();
     spawner.spawn(net_task(runner)).ok();
 
     // Wait for the link + DHCP lease.
@@ -165,6 +180,7 @@ async fn run_station(
         if let Err(e) = session(
             stack,
             rng,
+            cfg,
             &device_id,
             &status_topic,
             &task_topic,
@@ -183,6 +199,7 @@ async fn run_station(
 async fn session(
     stack: embassy_net::Stack<'_>,
     rng: Rng,
+    dev: &DeviceConfig,
     device_id: &str,
     status_topic: &str,
     task_topic: &str,
@@ -192,9 +209,9 @@ async fn session(
     use rust_mqtt::packet::v5::reason_codes::ReasonCode;
     let _ = rng; // used only with the `tls` feature
 
-    // Resolve the broker and open a TCP socket.
+    // Resolve the broker and open a TCP socket (endpoint from the runtime config).
     let addrs = stack
-        .dns_query(config::BROKER_HOST, DnsQueryType::A)
+        .dns_query(&dev.broker_host, DnsQueryType::A)
         .await
         .map_err(|_| ReasonCode::NetworkError)?;
     let addr = *addrs.first().ok_or(ReasonCode::NetworkError)?;
@@ -203,15 +220,15 @@ async fn session(
     let mut tx = [0u8; 1536];
     let mut socket = TcpSocket::new(stack, &mut rx, &mut tx);
     socket
-        .connect(IpEndpoint::new(addr, config::BROKER_PORT))
+        .connect(IpEndpoint::new(addr, dev.broker_port))
         .await
         .map_err(|_| ReasonCode::NetworkError)?;
 
     // MQTT client config. The last will marks us offline (retained) if we drop.
     let mut cfg = ClientConfig::<5, CountingRng>::new(MqttVersion::MQTTv5, CountingRng(20000));
     cfg.add_client_id(device_id);
-    cfg.add_username(config::MQTT_USERNAME);
-    cfg.add_password(config::MQTT_PASSWORD);
+    cfg.add_username(&dev.mqtt_username);
+    cfg.add_password(&dev.mqtt_password);
     cfg.add_will(status_topic, DEVICE_OFFLINE.as_bytes(), true);
     cfg.max_packet_size = 512;
 
@@ -238,7 +255,7 @@ async fn session(
         // Record buffers are large; keep them off the stack.
         let mut read_rec = Box::new([0u8; 16384]);
         let mut write_rec = Box::new([0u8; 16384]);
-        let tls_config = TlsConfig::new().with_server_name(config::BROKER_HOST);
+        let tls_config = TlsConfig::new().with_server_name(&dev.broker_host);
         let mut tls: TlsConnection<_, Aes128GcmSha256> =
             TlsConnection::new(socket, read_rec.as_mut_slice(), write_rec.as_mut_slice());
         let mut tls_rng = TlsRng(rng);

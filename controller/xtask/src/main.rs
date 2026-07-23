@@ -10,7 +10,9 @@
 //!   cargo xtask rpi   build [--release] [--hw]   # --hw = real sensors (rpi feature)
 //!   cargo xtask rpi   image               # build the Buildroot SD image
 //!   cargo xtask esp32 build [--release] [--hw] [--tls] [--provision]
-//!       # --hw = real sensors, --tls = TLS broker, --provision = Wi-Fi setup portal
+//!       # --hw = real sensors, --tls = TLS broker, --provision = SoftAP setup portal
+//!   cargo xtask esp32 provision --ssid <s> --broker <host[:port]>
+//!       # write the device's NVS runtime config (Wi-Fi + broker) — one image, many devices
 //!   cargo xtask esp32 flash               # flash via espflash (needs the tool + a board)
 //!
 //! `build` also installs the produced binary, named by target + features, into
@@ -20,6 +22,8 @@ use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
 
 const ESP32_TARGET: &str = "riscv32imc-unknown-none-elf";
+/// Flash offset of the NVS config blob (must match the firmware's read offset).
+const NVS_OFFSET: u32 = 0x9000;
 
 fn workspace_root() -> PathBuf {
     // xtask lives at controller/xtask; the workspace root is its parent.
@@ -63,6 +67,14 @@ fn profile_dir(args: &[String]) -> &'static str {
     }
 }
 
+/// Value of a `--flag value` option, if present.
+fn val<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
+    args.iter()
+        .position(|a| a == flag)
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str)
+}
+
 fn has(args: &[String], flag: &str) -> bool {
     args.iter().any(|a| a == flag)
 }
@@ -78,6 +90,8 @@ const USAGE: &str = "usage:
   cargo xtask rpi   build [--release] [--hw]
   cargo xtask rpi   image
   cargo xtask esp32 build [--release] [--hw] [--tls] [--provision]
+  cargo xtask esp32 provision --ssid <s> --broker <host[:port]> [--psk <p>] \\
+                              [--mqtt-user <u>] [--mqtt-pass <p>] [--out <file>] [--verify]
   cargo xtask esp32 flash";
 
 fn main() {
@@ -168,6 +182,9 @@ fn main() {
             }
             exit(code);
         }
+        (Some("esp32"), Some("provision")) => {
+            provision(&args, &root);
+        }
         (Some("esp32"), Some("flash")) => {
             // Flash the built ELF; requires the espflash tool + a connected board.
             let elf = root.join(format!(
@@ -179,6 +196,76 @@ fn main() {
         }
         _ => fail("unknown command"),
     }
+}
+
+/// Build the ESP32 NVS config blob and write it to a file, so the *same*
+/// firmware can be pointed at any Wi-Fi/broker by re-flashing just this region.
+///
+/// The blob is produced by the shared core wire format the firmware reads back —
+/// there is no second implementation to drift. Flash it with the printed command
+/// (needs `espflash` + a board); no hardware is touched here.
+fn provision(args: &[String], root: &Path) -> ! {
+    use airalert_controller_core::device_config::{decode, encode, DeviceConfigParams};
+
+    let ssid = val(args, "--ssid").unwrap_or_else(|| fail("provision: --ssid is required"));
+    let broker = val(args, "--broker").unwrap_or_else(|| fail("provision: --broker is required"));
+    // Broker is "host" or "host:port"; default port 1883 (plaintext) matches the firmware.
+    let (broker_host, broker_port) = match broker.rsplit_once(':') {
+        Some((h, p)) => (
+            h,
+            p.parse::<u16>()
+                .unwrap_or_else(|_| fail("provision: bad --broker port")),
+        ),
+        None => (broker, 1883u16),
+    };
+    // Non-secret dev defaults mirror the shared device registration credential.
+    let psk = val(args, "--psk").unwrap_or("airalert");
+    let mqtt_username = val(args, "--mqtt-user").unwrap_or("airalert-device");
+    let mqtt_password = val(args, "--mqtt-pass").unwrap_or("airalert-device-secret");
+
+    let blob = encode(&DeviceConfigParams {
+        ssid,
+        psk,
+        broker_host,
+        broker_port,
+        mqtt_username,
+        mqtt_password,
+    })
+    .unwrap_or_else(|| {
+        fail("provision: config field empty or too long (see device_config bounds)")
+    });
+
+    let out = val(args, "--out")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("_output/esp32-nvs.bin"));
+    if let Some(dir) = out.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if let Err(e) = std::fs::write(&out, &blob) {
+        fail(&format!("provision: cannot write {}: {e}", out.display()));
+    }
+
+    eprintln!(
+        "xtask: wrote NVS config ({} bytes) -> {}",
+        blob.len(),
+        out.display()
+    );
+    eprintln!("xtask: ssid={ssid} broker={broker_host}:{broker_port} mqtt-user={mqtt_username}");
+    eprintln!(
+        "xtask: flash it with:\n  espflash write-bin 0x{NVS_OFFSET:04x} {}",
+        out.display()
+    );
+
+    if has(args, "--verify") {
+        match decode(&blob) {
+            Some(c) => eprintln!(
+                "xtask: verify OK — ssid={} broker={}:{} mqtt-user={}",
+                c.ssid, c.broker_host, c.broker_port, c.mqtt_username
+            ),
+            None => fail("provision: verify failed (blob did not decode)"),
+        }
+    }
+    exit(0);
 }
 
 fn cargo<const N: usize>(root: &Path, args: [&str; N]) -> Command {

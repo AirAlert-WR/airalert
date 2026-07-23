@@ -1,25 +1,27 @@
-//! Wi-Fi provisioning (feature `provisioning`).
+//! Wi-Fi provisioning portal (feature `provisioning`).
 //!
-//! Credentials are stored in a flash region instead of being baked into the
-//! firmware. On boot the controller reads them from flash; if the region is
-//! blank it brings up a **SoftAP setup portal** ("airalert-setup"), serves a
-//! tiny form, stores the submitted credentials and reboots into station mode.
+//! The alternative to `cargo xtask esp32 provision` for a blank device: when NVS
+//! holds no config, bring up a **SoftAP setup portal** ("airalert-setup"), serve
+//! a tiny form, write the submitted config to NVS in the shared
+//! `core::device_config` format (the exact bytes the firmware reads back) and
+//! reboot into station mode.
 //!
-//! Notes: `CREDS_OFFSET` must point to a free flash region per the device's
-//! partition table. The form is minimal (no URL-decoding); the AP is open and
-//! the connection is plaintext — fine for a one-off local setup, but a captive-
-//! portal redirect and input escaping would harden it.
+//! Notes: the form is minimal (no URL-decoding); the AP is open and the
+//! connection is plaintext — fine for a one-off local setup, but a captive-portal
+//! redirect and input escaping would harden it. The broker/MQTT fields default to
+//! the shared dev credentials when the operator leaves them blank.
 
-use alloc::boxed::Box;
-use alloc::string::String;
+use airalert_controller_core::device_config::{encode, DeviceConfigParams};
 
 use embassy_executor::Spawner;
 use embassy_net::tcp::TcpSocket;
 use embassy_net::{Ipv4Address, Ipv4Cidr, Runner, StackResources, StaticConfigV4};
 use embassy_time::{Duration, Timer};
 use embedded_io_async::Write;
-use embedded_storage::{ReadStorage, Storage};
+use embedded_storage::Storage;
 use esp_hal::peripherals::Peripherals;
+
+use crate::nvs::NVS_OFFSET;
 use esp_hal::rng::Rng;
 use esp_hal::timer::systimer::SystemTimer;
 use esp_hal::timer::timg::TimerGroup;
@@ -33,72 +35,52 @@ macro_rules! mk_static {
     }};
 }
 
-/// Flash offset of the credential blob. MUST be a free region (partition table).
-const CREDS_OFFSET: u32 = 0x9000;
-const MAGIC: &[u8; 4] = b"AACR";
-const SSID_MAX: usize = 32;
-const PSK_MAX: usize = 64;
-const BLOB_LEN: usize = 4 + 1 + SSID_MAX + 1 + PSK_MAX;
-
-/// Read stored Wi-Fi credentials from flash (leaked to `'static` — they live for
-/// the whole run). Returns `None` when the region is blank/invalid.
-pub fn read_credentials(flash: &mut FlashStorage) -> Option<(&'static str, &'static str)> {
-    let mut buf = [0u8; BLOB_LEN];
-    flash.read(CREDS_OFFSET, &mut buf).ok()?;
-    if &buf[0..4] != MAGIC {
-        return None;
-    }
-    let ssid_len = buf[4] as usize;
-    if ssid_len == 0 || ssid_len > SSID_MAX {
-        return None;
-    }
-    let ssid = core::str::from_utf8(&buf[5..5 + ssid_len]).ok()?;
-    let psk_off = 5 + SSID_MAX;
-    let psk_len = buf[psk_off] as usize;
-    if psk_len > PSK_MAX {
-        return None;
-    }
-    let psk = core::str::from_utf8(&buf[psk_off + 1..psk_off + 1 + psk_len]).ok()?;
-
-    let ssid: &'static str = Box::leak(String::from(ssid).into_boxed_str());
-    let psk: &'static str = Box::leak(String::from(psk).into_boxed_str());
-    Some((ssid, psk))
+/// Write the full runtime config to NVS in the shared `core` format (the exact
+/// bytes the firmware reads back). Broker/MQTT default to the shared dev
+/// credentials when the form leaves them blank. Returns false on an invalid blob.
+fn write_config(flash: &mut FlashStorage, ssid: &str, psk: &str, broker: &str) -> bool {
+    let (broker_host, broker_port) = match broker.rsplit_once(':') {
+        Some((h, p)) => (h, p.parse::<u16>().unwrap_or(1883)),
+        None if !broker.is_empty() => (broker, 1883u16),
+        None => ("airalert.local", 1883u16),
+    };
+    let blob = match encode(&DeviceConfigParams {
+        ssid,
+        psk,
+        broker_host,
+        broker_port,
+        mqtt_username: "airalert-device",
+        mqtt_password: "airalert-device-secret",
+    }) {
+        Some(b) => b,
+        None => return false,
+    };
+    flash.write(NVS_OFFSET, &blob).is_ok()
 }
 
-fn write_credentials(flash: &mut FlashStorage, ssid: &str, psk: &str) -> bool {
-    if ssid.is_empty() || ssid.len() > SSID_MAX || psk.len() > PSK_MAX {
-        return false;
-    }
-    let mut buf = [0u8; BLOB_LEN];
-    buf[0..4].copy_from_slice(MAGIC);
-    buf[4] = ssid.len() as u8;
-    buf[5..5 + ssid.len()].copy_from_slice(ssid.as_bytes());
-    let psk_off = 5 + SSID_MAX;
-    buf[psk_off] = psk.len() as u8;
-    buf[psk_off + 1..psk_off + 1 + psk.len()].copy_from_slice(psk.as_bytes());
-    flash.write(CREDS_OFFSET, &buf).is_ok()
-}
-
-/// Extract `(ssid, psk)` from a `GET /save?ssid=...&psk=...` request line.
-fn parse_save(req: &str) -> Option<(&str, &str)> {
+/// Extract `(ssid, psk, broker)` from a `GET /save?ssid=...&psk=...&broker=...`
+/// request line. Broker is optional (defaults applied on write).
+fn parse_save(req: &str) -> Option<(&str, &str, &str)> {
     let path = req.lines().next()?.split(' ').nth(1)?;
     let query = path.strip_prefix("/save?")?;
-    let (mut ssid, mut psk) = (None, None);
+    let (mut ssid, mut psk, mut broker) = (None, None, "");
     for kv in query.split('&') {
         if let Some((k, v)) = kv.split_once('=') {
             match k {
                 "ssid" => ssid = Some(v),
                 "psk" => psk = Some(v),
+                "broker" => broker = v,
                 _ => {}
             }
         }
     }
-    Some((ssid?, psk?))
+    Some((ssid?, psk?, broker))
 }
 
 const RESP_FORM: &[u8] = b"HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\n\
 <h3>AirAlert setup</h3><form action=/save>\
 <p>SSID <input name=ssid></p><p>Password <input name=psk type=password></p>\
+<p>Broker (host[:port]) <input name=broker></p>\
 <button>Save &amp; reboot</button></form>";
 const RESP_SAVED: &[u8] =
     b"HTTP/1.0 200 OK\r\nContent-Type: text/html\r\n\r\nSaved. Rebooting into station mode\xE2\x80\xA6";
@@ -156,8 +138,8 @@ pub async fn run_portal(spawner: Spawner, peripherals: Peripherals, mut flash: F
             }
         };
         let req = core::str::from_utf8(&buf[..n]).unwrap_or("");
-        if let Some((ssid, psk)) = parse_save(req) {
-            if write_credentials(&mut flash, ssid, psk) {
+        if let Some((ssid, psk, broker)) = parse_save(req) {
+            if write_config(&mut flash, ssid, psk, broker) {
                 let _ = socket.write_all(RESP_SAVED).await;
                 let _ = socket.flush().await;
                 Timer::after(Duration::from_millis(500)).await;

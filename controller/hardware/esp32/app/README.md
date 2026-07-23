@@ -24,8 +24,10 @@ cargo xtask esp32 flash               # espflash the ELF to a connected board
 
 Full registration-model uplink is wired:
 
-- **Wi-Fi** via `esp-wifi` + `embassy-net` (STA, DHCP, DNS). Credentials are
-  compile-time (`config.rs`) — the device needs Wi-Fi before it has a network.
+- **Wi-Fi** via `esp-wifi` + `embassy-net` (STA, DHCP, DNS). Credentials — and
+  the broker endpoint + MQTT account — come from the device's **NVS runtime
+  config** (see *Runtime config*), since the device needs Wi-Fi before it has a
+  network to fetch config over.
 - **MQTT** via `rust-mqtt`: connect with the device id as client id and the
   shared registration credential, announce on `registration`, retained
   online/offline status (offline via the MQTT last will), subscribe to
@@ -34,10 +36,38 @@ Full registration-model uplink is wired:
 - **Device id** from the **eFuse MAC** — inherently stable and unique, so no NVS
   flash writes are needed (`air-<mac>`).
 
+## Runtime config (NVS)
+
+**One firmware, configured at runtime.** The device reads its Wi-Fi credentials,
+broker endpoint and MQTT account from an **NVS/flash blob** at boot — nothing is
+baked into the binary. Provision each device (or re-point it at another broker)
+without rebuilding:
+
+```bash
+cargo xtask esp32 build --release                                # build once
+cargo xtask esp32 provision --ssid home --broker broker.a.local  # per device
+#   → writes _output/esp32-nvs.bin and prints:
+#     espflash write-bin 0x9000 _output/esp32-nvs.bin
+```
+
+`provision` accepts `--psk`, `--mqtt-user`, `--mqtt-pass`, `--out` and `--verify`
+(broker is `host` or `host:port`). The blob uses the shared
+`core::device_config` wire format — the provisioner writes exactly what the
+firmware reads (`nvs.rs`), no second implementation to drift. `NVS_OFFSET`
+(`0x9000`) must be a free flash region per the device's partition table.
+
+When the flash is blank the firmware falls back to the compile-time `config.rs`
+values **only** with the `dev-fallback` feature (on by default — for dev, CI and
+QEMU), overridable at build time:
+
 ```bash
 WIFI_SSID=… WIFI_PASSWORD=… BROKER_HOST=cloud.local \
-  cargo xtask esp32 build --release
+  cargo xtask esp32 build --release          # dev-fallback defaults, no NVS
 ```
+
+Building `--no-default-features` drops the fallback: a blank flash then waits for
+provisioning (or the `provisioning` SoftAP portal), so a production image never
+silently ships dev credentials.
 
 ## Sensors
 
@@ -69,28 +99,31 @@ handshake. Server-certificate verification is currently `NoVerify` (embedded-tls
 lacks a no_std cert-chain verifier) — treat it as encryption without
 authentication until a pinned CA is added.
 
-## Provisioning
+## SoftAP setup portal
 
-By default Wi-Fi credentials are compile-time (`config.rs`). The `provisioning`
-feature instead reads them from a **flash region** (`esp-storage`); when that is
-blank the firmware brings up a **SoftAP setup portal** ("airalert-setup"), serves
-a small form at `http://192.168.4.1/`, stores the submitted credentials and
-reboots into station mode:
+The firmware always reads its config from NVS (see *Runtime config*). The
+`provisioning` feature adds an on-device alternative to `xtask provision`: when
+NVS is blank it brings up a **SoftAP setup portal** ("airalert-setup"), serves a
+small form at `http://192.168.4.1/` (SSID, password, broker), writes the
+submitted config to NVS in the same `core::device_config` format, and reboots
+into station mode:
 
 ```bash
 cargo xtask esp32 build --release --provision
 ```
 
-`CREDS_OFFSET` in `provisioning.rs` must point to a free flash region per the
-device's partition table. The portal is intentionally minimal (open AP, no
-URL-decoding/captive redirect) — enough for a one-off local setup.
+The portal is intentionally minimal (open AP, no URL-decoding/captive redirect) —
+enough for a one-off local setup; the broker/MQTT fields default to the shared
+dev credentials when left blank.
 
 ## Feature matrix
 
 | Feature | Effect |
 |---------|--------|
+| `dev-fallback` *(default)* | blank NVS falls back to the compile-time `config.rs` values (dev/CI/QEMU) |
 | `esp32-sensors` | real SCD41 (I2C) + SDS011 (UART) instead of the mock |
 | `tls` | TLS 1.3 to the broker (port 8883) |
-| `provisioning` | flash-stored credentials + SoftAP setup portal |
+| `provisioning` | SoftAP setup portal when NVS is blank |
 
-All compose (`--hw --tls --provision`).
+All compose (`--hw --tls --provision`); `--no-default-features` drops the dev
+fallback for production images. Runtime config from NVS is always on.

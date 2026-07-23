@@ -37,15 +37,23 @@ scd4x = { version = "0.3", features = ["scd41"], optional = true }
 embedded-tls = { version = "0.17", default-features = false, optional = true }
 rand_core = { version = "0.6", optional = true }
 
-# Wi-Fi provisioning — only with the `provisioning` feature: credentials are read
-# from flash (esp-storage), with a SoftAP setup portal when the flash is blank.
-esp-storage = { version = "0.4", features = ["esp32c3"], optional = true }
-embedded-storage = { version = "0.3", optional = true }
+# Runtime config from NVS/flash: the firmware always reads its Wi-Fi + broker
+# config from a flash blob (see nvs.rs). Non-optional — it is the primary config
+# source; the compile-time values are only a dev fallback.
+esp-storage = { version = "0.4", features = ["esp32c3"] }
+embedded-storage = "0.3"
 
 [features]
+# One firmware, configured at runtime from NVS. `dev-fallback` (on by default)
+# lets a blank flash boot with the compile-time config.rs defaults — for dev,
+# CI and QEMU; a real deploy provisions NVS (cargo xtask esp32 provision) so the
+# same binary reaches any broker. `provisioning` brings up a SoftAP setup portal
+# instead when NVS is blank.
+default = ["dev-fallback"]
+dev-fallback = []
 esp32-sensors = ["dep:scd4x"]
 tls = ["dep:embedded-tls", "dep:rand_core"]
-provisioning = ["dep:esp-storage", "dep:embedded-storage"]
+provisioning = []
 
 [profile.release]
 opt-level = "s"

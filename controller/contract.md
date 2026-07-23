@@ -36,6 +36,7 @@ A target is chosen through `xtask`, which supplies the matching cargo invocation
 | `cargo xtask rpi build [--release] [--hw]` | build (`--hw` = real sensors) |
 | `cargo xtask rpi image` | build the Buildroot SD image |
 | `cargo xtask esp32 build [--release]` | build the ESP32-C3/C6 firmware |
+| `cargo xtask esp32 provision --ssid <s> --broker <host[:port]>` | write the device's NVS runtime config (Wi-Fi + broker) |
 | `cargo xtask esp32 flash` | flash via espflash |
 
 The same apps are exposed through the flake (`nix run .#rpi`, `.#rpi-selftest`,
@@ -72,3 +73,23 @@ device id**, announces itself over MQTT and waits to be assigned to a slot
 (registration model). The per-instance fetch URL is provided by `prep` as a small
 `airalert-provision.env` on the boot partition; a pre-flashed `config.toml` is
 honoured as-is.
+
+### ESP32: runtime config from NVS
+
+The ESP32 needs Wi-Fi credentials *before* it has a network, so it cannot fetch
+`config.toml` over HTTP like the Pi. Instead it reads its **runtime config**
+(Wi-Fi SSID/PSK, broker host/port, MQTT account) from an **NVS/flash blob** at
+boot. One firmware image serves every device — it is configured, not rebuilt:
+
+```bash
+cargo xtask esp32 build --release                                   # one image
+cargo xtask esp32 provision --ssid home --broker broker.a.local     # per device
+#   → writes _output/esp32-nvs.bin;  espflash write-bin 0x9000 that file
+```
+
+The blob format is the shared `core::device_config` (one wire format, written by
+the provisioner and read by the firmware — no second implementation). A blank
+flash falls back to the compile-time `config.rs` values only with the
+`dev-fallback` feature (on by default, for dev/CI); the `provisioning` feature
+instead brings up a SoftAP setup portal. Re-provisioning NVS points the *same*
+binary at a different broker — no rebuild.
