@@ -13,7 +13,7 @@ import {
     TOPIC_SEGMENT_STATUS,
 } from "@airalert/shared";
 import { handleAnnounce, handleMeasurement, setDeviceOnline } from "@airalert/core";
-import type { Datastore } from "../../datastore/module.ts";
+import type { Datastore } from "@airalert/modules/datastore/module.ts";
 
 export interface DispatchResult {
     /** The device the message concerned (if any). */

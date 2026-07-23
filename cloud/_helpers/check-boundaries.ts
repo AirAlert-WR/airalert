@@ -34,7 +34,6 @@ const SCAN_ROOTS = ["cloud/modules", "instances"];
 const ALLOWLIST: ReadonlySet<string> = new Set([
     "cloud/modules/compute/runtime/api.ts -> ../../auth/runtime/middleware.ts",
     "cloud/modules/compute/runtime/api.ts -> ../../broker/runtime/bootstrap.ts",
-    "cloud/modules/compute/runtime/api.ts -> ../../datastore/module.ts",
     "cloud/modules/compute/runtime/aws/api.ts -> ../../../datastore/runtime/postgres.ts",
     "cloud/modules/compute/runtime/aws/ingest.ts -> ../../../broker/runtime/aws/retrigger.ts",
     "cloud/modules/compute/runtime/aws/ingest.ts -> ../../../datastore/runtime/postgres.ts",
@@ -42,9 +41,7 @@ const ALLOWLIST: ReadonlySet<string> = new Set([
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/config.ts",
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/credentials.ts",
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/docker/retrigger.ts",
-    "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../datastore/runtime/credential_store.ts",
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../datastore/runtime/postgres.ts",
-    "cloud/modules/compute/runtime/ingest.ts -> ../../datastore/module.ts",
 ]);
 
 /** The package a repo-relative file belongs to. */

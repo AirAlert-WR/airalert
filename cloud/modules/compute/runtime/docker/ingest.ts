@@ -12,7 +12,7 @@ import { mqttServiceConfig, registrationConfig } from "../../../broker/runtime/c
 import { generateSalt, hashPassword } from "../../../broker/runtime/credentials.ts";
 import { scheduleRetrigger } from "../../../broker/runtime/docker/retrigger.ts";
 import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
-import type { MqttCredential } from "../../../datastore/runtime/credential_store.ts";
+import type { MqttCredential } from "@airalert/modules/datastore/runtime/credential_store.ts";
 import { dispatch } from "../ingest.ts";
 
 const datastore = new PostgresDatastore();

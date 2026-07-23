@@ -24,7 +24,7 @@ import {
     listSlots,
     updateSlot,
 } from "@airalert/core";
-import type { Datastore } from "../../datastore/module.ts";
+import type { Datastore } from "@airalert/modules/datastore/module.ts";
 import { buildBootstrapToml } from "../../broker/runtime/bootstrap.ts";
 import { requireAuth, requireAuthOrBootstrapToken } from "../../auth/runtime/middleware.ts";
 
