@@ -8,6 +8,7 @@
  * middleware's inputs, so they are auth's bind points too.
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
+import type { ModuleDescriptor } from "../descriptor.ts";
 
 /** Env keys the auth deploy sets and the compute runtime (middleware) reads. */
 export const ENV = {
@@ -21,7 +22,7 @@ export const ENV = {
     BOOTSTRAP_TOKEN: "BOOTSTRAP_TOKEN",
 } as const;
 
-export const descriptor = {
+export const descriptor: ModuleDescriptor = {
     name: "auth",
     default: DEFAULT_PLATFORM,
     platforms: ["docker", "aws"] satisfies Platform[],

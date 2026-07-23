@@ -12,6 +12,7 @@
  */
 import type { DataAirQuality, DataAirQualityStoredEntry, Device, Slot } from "@airalert/shared";
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
+import type { ModuleDescriptor } from "../descriptor.ts";
 
 export interface Datastore {
     /** Idempotent schema/table bootstrap. */
@@ -54,7 +55,7 @@ export const ENV = {
     DATABASE_URL: "DATABASE_URL",
 } as const;
 
-export const descriptor = {
+export const descriptor: ModuleDescriptor = {
     name: "datastore",
     default: DEFAULT_PLATFORM,
     platforms: ["docker", "aws"] satisfies Platform[],

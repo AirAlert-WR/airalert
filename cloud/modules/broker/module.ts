@@ -11,6 +11,7 @@
  * the datastore module (it is a store).
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
+import type { ModuleDescriptor } from "../descriptor.ts";
 
 /** Env keys the broker deploy sets and the compute runtime reads (bind points). */
 export const ENV = {
@@ -32,7 +33,7 @@ export const ENV = {
     RETRIGGER_QUEUE_URL: "RETRIGGER_QUEUE_URL",
 } as const;
 
-export const descriptor = {
+export const descriptor: ModuleDescriptor = {
     name: "broker",
     default: DEFAULT_PLATFORM,
     platforms: ["docker", "aws"] satisfies Platform[],

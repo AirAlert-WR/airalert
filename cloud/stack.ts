@@ -14,8 +14,14 @@
  * stack outputs are the exported bindings at the bottom.
  */
 import * as docker from "@pulumi/docker";
+import type { Platform } from "@airalert/shared/targets.ts";
 import { cfg, platformFor } from "./modules/config.ts";
-import { ENV as AUTH } from "./modules/auth/module.ts";
+import { type ModuleDescriptor, validatePlatformConstraints } from "./modules/descriptor.ts";
+import { descriptor as authDesc, ENV as AUTH } from "./modules/auth/module.ts";
+import { descriptor as datastoreDesc } from "./modules/datastore/module.ts";
+import { descriptor as brokerDesc } from "./modules/broker/module.ts";
+import { descriptor as computeDesc } from "./modules/compute/module.ts";
+import { descriptor as frontendDesc } from "./modules/frontend/module.ts";
 import { DockerDatastore } from "./modules/datastore/deploy/docker.ts";
 import { AwsDatastore } from "./modules/datastore/deploy/aws.ts";
 import { DockerBroker } from "./modules/broker/deploy/docker.ts";
@@ -26,22 +32,37 @@ import { DockerCompute } from "./modules/compute/deploy/docker.ts";
 import { AwsCompute } from "./modules/compute/deploy/aws.ts";
 import { DockerFrontend } from "./modules/frontend/deploy/docker.ts";
 
+// Resolve each module's platform (the requested one, or its default if that
+// platform has no implementation) and validate the cross-module coupling rules
+// declared in the descriptors — before any resource is constructed. This
+// replaces the former inline instanceof checks; the failing combinations and the
+// reason wording are unchanged.
+const DESCRIPTORS: ModuleDescriptor[] = [datastoreDesc, brokerDesc, authDesc, computeDesc, frontendDesc];
+const resolvedPlatform = (d: ModuleDescriptor): Platform => {
+    const requested = platformFor(d.name);
+    return d.platforms.includes(requested) ? requested : d.default;
+};
+const chosen: Record<string, Platform> = Object.fromEntries(
+    DESCRIPTORS.map((d) => [d.name, resolvedPlatform(d)]),
+);
+validatePlatformConstraints(DESCRIPTORS, chosen);
+
 // The shared docker network. The frontend is docker-only (its fallback), so a
 // stack always has at least one container that joins it.
 const net = new docker.Network("airalert-net", { name: "airalert" });
 
 // --- datastore ---
-const datastore = platformFor("datastore") === "aws"
+const datastore = chosen.datastore === "aws"
     ? new AwsDatastore("datastore")
     : new DockerDatastore("datastore", { network: net.name });
 
 // --- broker --- (docker EMQX starts after Postgres; a runtime dep Pulumi can't infer)
-const broker = platformFor("broker") === "aws"
+const broker = chosen.broker === "aws"
     ? new AwsBroker("broker")
     : new DockerBroker("broker", { network: net.name }, { dependsOn: [datastore] });
 
 // --- auth --- (docker FusionAuth uses the shared Postgres)
-const auth = platformFor("auth") === "aws"
+const auth = chosen.auth === "aws"
     ? new AwsAuth("auth")
     : new DockerAuth("auth", { network: net.name }, { dependsOn: [datastore] });
 
@@ -52,20 +73,13 @@ const serviceEnv = { ...datastore.env, ...broker.env, ...auth.env };
 // the datastore is reached via DATABASE_URL in serviceEnv, so it must be
 // datastore/aws — RDS — not the docker container the Lambda couldn't reach)
 const compute = (() => {
-    if (platformFor("compute") === "aws") {
-        if (!(auth instanceof AwsAuth)) {
-            throw new Error("compute/aws requires auth/aws (the API Gateway authorizer needs the user-pool ARN).");
-        }
-        if (!(datastore instanceof AwsDatastore)) {
-            throw new Error("compute/aws requires datastore/aws (the Lambda reaches RDS via DATABASE_URL, not the docker container).");
-        }
-        if (!(broker instanceof AwsBroker)) {
-            throw new Error("compute/aws requires broker/aws (the retrigger uses the broker's SQS delay queue).");
-        }
+    if (chosen.compute === "aws") {
+        // The constraint validator above already guarantees compute/aws implies
+        // auth/datastore/broker on aws, so these narrowing casts are safe.
         return new AwsCompute("compute", {
             env: serviceEnv,
-            userPoolArn: auth.userPoolArn,
-            retriggerQueueArn: broker.retriggerQueueArn,
+            userPoolArn: (auth as AwsAuth).userPoolArn,
+            retriggerQueueArn: (broker as AwsBroker).retriggerQueueArn,
         }, { dependsOn: [datastore, broker, auth] });
     }
     return new DockerCompute("compute", {

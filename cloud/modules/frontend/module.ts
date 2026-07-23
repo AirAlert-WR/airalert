@@ -10,6 +10,7 @@
  * and, per the platform rules, the fallback everywhere.
  */
 import { DEFAULT_PLATFORM, type Platform } from "@airalert/shared/targets.ts";
+import type { ModuleDescriptor } from "../descriptor.ts";
 
 /** Build-time (Vite) env keys the frontend deploy sets. */
 export const ENV = {
@@ -23,7 +24,7 @@ export const ENV = {
     VITE_OIDC_REDIRECT: "VITE_OIDC_REDIRECT",
 } as const;
 
-export const descriptor = {
+export const descriptor: ModuleDescriptor = {
     name: "frontend",
     default: DEFAULT_PLATFORM,
     platforms: ["docker"] satisfies Platform[],
