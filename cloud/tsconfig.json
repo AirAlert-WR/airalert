@@ -18,5 +18,5 @@
       "zod": ["node_modules/zod"]
     }
   },
-  "include": ["stack.ts", "composeStack.ts", "modules/config.ts", "modules/descriptor.ts", "modules/images.ts", "modules/podman.ts", "modules/**/deploy/**/*.ts", "../nix/_helpers/generate-stack.ts"]
+  "include": ["stack.ts", "composeStack.ts", "mod.ts", "modules/config.ts", "modules/descriptor.ts", "modules/images.ts", "modules/podman.ts", "modules/**/deploy/**/*.ts", "../nix/_helpers/generate-stack.ts"]
 }

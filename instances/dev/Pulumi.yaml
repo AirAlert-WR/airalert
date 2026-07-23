@@ -1,0 +1,12 @@
+name: airalert-dev
+runtime: bun
+main: index.ts
+description: >-
+  AirAlert dev instance — a standalone Pulumi project that consumes the
+  @airalert/cloud collection through composeStack(). It owns only the topology
+  (which platform each module runs on); the collection owns the wiring. This is
+  the reference shape for any instance, in-repo or external.
+config:
+  airalert-dev:platform:
+    description: Deployment target for modules that read it — the instance default.
+    default: docker

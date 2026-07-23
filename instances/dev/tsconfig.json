@@ -1,0 +1,23 @@
+{
+  "//": "Dev instance (deploy side, Bun/Pulumi). It sees the collection only through the @airalert/cloud specifier — never a relative path into cloud/. In the monorepo that specifier maps to ../../cloud/mod.ts; an external instance resolves it from node_modules (git dependency).",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022"],
+    "types": ["node", "bun"],
+    "baseUrl": ".",
+    "paths": {
+      "@airalert/cloud": ["../../cloud/mod.ts"],
+      "@airalert/shared": ["../../shared/src/mod.ts"],
+      "@airalert/shared/*": ["../../shared/src/*"],
+      "zod": ["../../cloud/node_modules/zod"]
+    }
+  },
+  "include": ["index.ts"]
+}

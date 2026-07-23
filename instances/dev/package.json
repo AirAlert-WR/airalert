@@ -1,0 +1,18 @@
+{
+  "name": "airalert-dev",
+  "private": true,
+  "type": "module",
+  "description": "AirAlert dev instance — Pulumi program (runs on Bun). Consumes @airalert/cloud via composeStack.",
+  "dependencies": {
+    "@airalert/cloud": "file:../../cloud",
+    "@pulumi/aws": "^6.55.0",
+    "@pulumi/aws-apigateway": "^2.0.0",
+    "@pulumi/docker": "^4.5.0",
+    "@pulumi/pulumi": "^3.140.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/bun": "^1.1.0",
+    "typescript": "^5.6.0"
+  }
+}

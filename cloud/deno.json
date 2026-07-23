@@ -2,6 +2,9 @@
   "//": "cloud workspace member — the server side. Owns the runtime deps (hono/jose/postgres/mqtt/aws-sdk) that only occur here, plus the @airalert/{core,modules} aliases. Inherits @airalert/shared from the root. Run its tasks from cloud/.",
   "name": "@airalert/cloud",
   "version": "0.1.0",
+  "exports": {
+    ".": "./mod.ts"
+  },
   "exclude": [
     "modules/frontend/runtime",
     "node_modules"
