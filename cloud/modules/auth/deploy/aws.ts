@@ -11,10 +11,10 @@ import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 
 export interface AwsAuthArgs {
-    /** Auth config the instance owns. */
+    /** Auth config the instance owns (bootstrapToken is a secret). */
     authEnabled: boolean;
     awsRegion: string;
-    bootstrapToken: string;
+    bootstrapToken: pulumi.Input<string>;
 }
 
 export class AwsAuth extends pulumi.ComponentResource {

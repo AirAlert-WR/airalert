@@ -38,21 +38,16 @@ export function platformFor(module: string): Platform {
 export const cfg = {
     globalPlatform,
 
-    // PostgreSQL
+    // PostgreSQL — the password is a secret slot (see descriptor.ts SECRET_SLOTS),
+    // supplied by the instance via composeStack, not baked in here.
     pgUser: c.get("pgUser") ?? "airalert",
-    pgPassword: c.get("pgPassword") ?? "airalert",
     pgDb: c.get("pgDb") ?? "airalert",
 
-    // MQTT service account (broker credentials for the ingest worker)
+    // MQTT service account (the password is a secret slot).
     mqttServiceUser: c.get("mqttServiceUser") ?? "airalert-service",
-    mqttServicePassword: c.get("mqttServicePassword") ?? "airalert-service-secret",
 
-    // Shared registration credential every device carries (self-registration model)
+    // Shared registration credential every device carries (the password is a secret slot).
     registrationUser: c.get("registrationUser") ?? "airalert-device",
-    registrationPassword: c.get("registrationPassword") ?? "airalert-device-secret",
-
-    // Shared device bootstrap token: gates the device-facing /config/bootstrap fetch.
-    bootstrapToken: c.get("bootstrapToken") ?? "airalert-bootstrap",
 
     // OIDC
     authEnabled: c.getBoolean("authEnabled") ?? false,

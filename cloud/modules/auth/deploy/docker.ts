@@ -18,13 +18,13 @@ export interface DockerAuthArgs {
     image: string;
     /** Kickstart provisioning inputs (collection SSOT). */
     kickstart: KickstartOptions;
-    /** Auth config the instance owns. */
+    /** Auth config the instance owns (bootstrapToken is a secret). */
     authEnabled: boolean;
     authPort: number;
-    bootstrapToken: string;
-    /** Shared Postgres credentials (FusionAuth uses its own database on it). */
+    bootstrapToken: pulumi.Input<string>;
+    /** Shared Postgres credentials (FusionAuth uses its own database on it; the password is a secret). */
     pgUser: string;
-    pgPassword: string;
+    pgPassword: pulumi.Input<string>;
 }
 
 export class DockerAuth extends pulumi.ComponentResource {
@@ -49,9 +49,9 @@ export class DockerAuth extends pulumi.ComponentResource {
             envs: [
                 `DATABASE_URL=jdbc:postgresql://postgres:5432/fusionauth`,
                 `DATABASE_ROOT_USERNAME=${args.pgUser}`,
-                `DATABASE_ROOT_PASSWORD=${args.pgPassword}`,
+                pulumi.interpolate`DATABASE_ROOT_PASSWORD=${args.pgPassword}`,
                 `DATABASE_USERNAME=${args.pgUser}`,
-                `DATABASE_PASSWORD=${args.pgPassword}`,
+                pulumi.interpolate`DATABASE_PASSWORD=${args.pgPassword}`,
                 `FUSIONAUTH_APP_MEMORY=512M`,
                 `FUSIONAUTH_APP_RUNTIME_MODE=development`,
                 `FUSIONAUTH_APP_URL=http://fusionauth:9011`,

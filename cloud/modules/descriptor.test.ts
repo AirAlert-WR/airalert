@@ -6,9 +6,15 @@
  * the compute module's declared `requiresPlatform` rules are exercised too (not
  * just the algorithm).
  */
-import { assertThrows } from "jsr:@std/assert";
+import { assertEquals, assertThrows } from "jsr:@std/assert";
 import type { Platform } from "@airalert/shared/targets.ts";
-import { type ModuleDescriptor, validatePlatformConstraints } from "./descriptor.ts";
+import {
+    decideSecret,
+    type ModuleDescriptor,
+    resolvePlatform,
+    secretSlot,
+    validatePlatformConstraints,
+} from "./descriptor.ts";
 import { descriptor as datastore } from "./datastore/module.ts";
 import { descriptor as broker } from "./broker/module.ts";
 import { descriptor as auth } from "./auth/module.ts";
@@ -73,5 +79,50 @@ Deno.test("order: auth is reported first when several are missing", () => {
         () => validatePlatformConstraints(ALL, chosen({ compute: "aws" })),
         Error,
         "compute/aws requires auth/aws",
+    );
+});
+
+// --- resolvePlatform (loud) -------------------------------------------------
+
+Deno.test("resolvePlatform: supported target is used, no warning", () => {
+    const r = resolvePlatform(datastore, "aws", "docker");
+    assertEquals(r.platform, "aws");
+    assertEquals(r.warning, undefined);
+});
+
+Deno.test("resolvePlatform: explicit unsupported target is a hard error", () => {
+    // frontend is docker-only; an explicit "aws" request must throw.
+    assertThrows(
+        () => resolvePlatform(frontend, "aws", "docker"),
+        Error,
+        "module 'frontend' cannot run on 'aws'",
+    );
+});
+
+Deno.test("resolvePlatform: derived unsupported target degrades to default + warning", () => {
+    // default "aws" only *derived* (no explicit frontend choice) → docker + warning.
+    const r = resolvePlatform(frontend, undefined, "aws");
+    assertEquals(r.platform, "docker");
+    assertEquals(r.warning, "frontend: no 'aws' materialiser — using 'docker'.");
+});
+
+// --- decideSecret (platform-gated fallback) ---------------------------------
+
+Deno.test("decideSecret: a provided reference is always used", () => {
+    assertEquals(decideSecret(secretSlot("pgPassword"), true, "aws"), { source: "provided" });
+    assertEquals(decideSecret(secretSlot("pgPassword"), true, "docker"), { source: "provided" });
+});
+
+Deno.test("decideSecret: unset on docker → dev default + warning", () => {
+    const d = decideSecret(secretSlot("pgPassword"), false, "docker");
+    assertEquals(d.source, "dev");
+    if (d.source === "dev") assertEquals(d.dev, "airalert");
+});
+
+Deno.test("decideSecret: unset on aws → hard error naming slot + purpose", () => {
+    assertThrows(
+        () => decideSecret(secretSlot("bootstrapToken"), false, "aws"),
+        Error,
+        "secret slot 'bootstrapToken' (Device /config/bootstrap fetch token) is required for auth/aws",
     );
 });

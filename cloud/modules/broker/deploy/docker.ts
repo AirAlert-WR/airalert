@@ -15,19 +15,19 @@ export interface DockerBrokerArgs {
     network: pulumi.Input<string>;
     /** EMQX image ref (collection SSOT). */
     image: string;
-    /** Shared Postgres credentials (EMQX reads the mqtt_credentials table). */
+    /** Shared Postgres credentials (EMQX reads the mqtt_credentials table; the password is a secret). */
     pgUser: string;
-    pgPassword: string;
+    pgPassword: pulumi.Input<string>;
     pgDb: string;
     /** Host-published ports. */
     mqttPort: number;
     emqxDashboardPort: number;
-    /** MQTT service account for the ingest worker. */
+    /** MQTT service account for the ingest worker (password is a secret). */
     mqttServiceUser: string;
-    mqttServicePassword: string;
-    /** Shared device registration credential. */
+    mqttServicePassword: pulumi.Input<string>;
+    /** Shared device registration credential (password is a secret). */
     registrationUser: string;
-    registrationPassword: string;
+    registrationPassword: pulumi.Input<string>;
     /** How a controller outside docker reaches the broker. */
     deviceMqttHost: string;
     deviceMqttUseTls: boolean;
@@ -44,13 +44,17 @@ export class DockerBroker extends pulumi.ComponentResource {
             keepLocally: true,
         }, { parent: this });
 
-        const emqxConf = buildEmqxConfig({
-            pgHost: "postgres",
-            pgPort: 5432,
-            pgDatabase: args.pgDb,
-            pgUser: args.pgUser,
-            pgPassword: args.pgPassword,
-        });
+        // The pg password is a secret; build the EMQX config from it via apply so
+        // the uploaded file content stays a secret Output (masked in state/preview).
+        const emqxConf = pulumi.output(args.pgPassword).apply((pgPassword) =>
+            buildEmqxConfig({
+                pgHost: "postgres",
+                pgPort: 5432,
+                pgDatabase: args.pgDb,
+                pgUser: args.pgUser,
+                pgPassword,
+            })
+        );
 
         new docker.Container(name, {
             name: "airalert-emqx",

@@ -17,9 +17,9 @@ export interface DockerDatastoreArgs {
     network: pulumi.Input<string>;
     /** Postgres image ref (collection SSOT). */
     image: string;
-    /** Database credentials + name (the instance owns these). */
+    /** Database credentials + name (the instance owns these; the password is a secret). */
     pgUser: string;
-    pgPassword: string;
+    pgPassword: pulumi.Input<string>;
     pgDb: string;
 }
 
@@ -41,7 +41,7 @@ export class DockerDatastore extends pulumi.ComponentResource {
             restart: "unless-stopped",
             envs: [
                 `POSTGRES_USER=${args.pgUser}`,
-                `POSTGRES_PASSWORD=${args.pgPassword}`,
+                pulumi.interpolate`POSTGRES_PASSWORD=${args.pgPassword}`,
                 `POSTGRES_DB=${args.pgDb}`,
             ],
             networksAdvanced: [{ name: args.network, aliases: ["postgres"] }],
@@ -61,7 +61,7 @@ export class DockerDatastore extends pulumi.ComponentResource {
 
         this.env = {
             [ENV.DATABASE_URL]:
-                `postgres://${args.pgUser}:${args.pgPassword}@postgres:5432/${args.pgDb}`,
+                pulumi.interpolate`postgres://${args.pgUser}:${args.pgPassword}@postgres:5432/${args.pgDb}`,
         };
         this.registerOutputs({ env: this.env });
     }

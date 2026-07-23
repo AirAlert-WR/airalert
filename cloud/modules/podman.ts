@@ -13,14 +13,15 @@
  *
  * **Secrets (Grundgesetz G4):** secret values never appear in the rendered
  * `environment` — and thus never in the generated Nix artifact / Nix store. Each
- * service declares only *secret slots* (`secretEnv`, key + purpose in
- * {@link SECRET_SLOTS}); the instance supplies the values at runtime through an
+ * service declares only *secret slots* (`secretEnv`; the dev sample values come
+ * from {@link SECRET_ENV_SAMPLE}); the instance supplies the values at runtime through an
  * `environmentFiles` reference (a path the NixOS module wires from
  * sops-nix/agenix, see `secretsFile`). The dev defaults below exist only to
  * generate an explicitly dev-marked sample env file — they are the same public
  * placeholders already in `config.ts`, and they never enter a deploy artifact.
  */
 import { IMAGES } from "./images.ts";
+import { secretSlot } from "./descriptor.ts";
 
 const str = (key: string, fallback: string): string => process.env[key] ?? fallback;
 const num = (key: string, fallback: number): number => {
@@ -73,29 +74,32 @@ const brokerPublicEnv: Record<string, string> = {
 const brokerSecretEnv = ["DATABASE_URL", "MQTT_PASSWORD", "REGISTRATION_PASSWORD"];
 
 /**
- * The secret slot catalogue: every secret env key the stack consumes, its
- * purpose, and the **dev-only** default used to render the sample env file. No
- * value here ever reaches the generated stack — only the sample (see the
- * generator). Real deployments provide these through sops-nix/agenix.
+ * The **env-level** secret sample: every secret env key the containers consume,
+ * mapped to the dev-only default from the single secret catalogue
+ * (`descriptor.ts` `SECRET_SLOTS` — one source, G2). No value here reaches the
+ * generated stack; only the dev-marked sample env-file the generator writes.
+ * Several env keys share one conceptual slot (the Postgres password appears as
+ * POSTGRES_PASSWORD / DATABASE_*_PASSWORD and inside DATABASE_URL).
  */
-export interface SecretSlot {
+export interface SecretEnvSample {
     key: string;
     purpose: string;
-    /** Dev-only placeholder (public; same as config.ts). Never a deploy artifact. */
+    /** Dev-only placeholder (public; from the catalogue). Never a deploy artifact. */
     dev: string;
 }
-export const SECRET_SLOTS: readonly SecretSlot[] = [
-    { key: "POSTGRES_PASSWORD", purpose: "Postgres superuser password", dev: "airalert" },
-    { key: "DATABASE_ROOT_PASSWORD", purpose: "FusionAuth DB root password (== Postgres)", dev: "airalert" },
-    { key: "DATABASE_PASSWORD", purpose: "FusionAuth DB user password (== Postgres)", dev: "airalert" },
+const pgDev = secretSlot("pgPassword").dev;
+export const SECRET_ENV_SAMPLE: readonly SecretEnvSample[] = [
+    { key: "POSTGRES_PASSWORD", purpose: "Postgres superuser password", dev: pgDev },
+    { key: "DATABASE_ROOT_PASSWORD", purpose: "FusionAuth DB root password (== Postgres)", dev: pgDev },
+    { key: "DATABASE_PASSWORD", purpose: "FusionAuth DB user password (== Postgres)", dev: pgDev },
     {
         key: "DATABASE_URL",
         purpose: "Postgres connection URL for api + ingest (embeds the password)",
-        dev: `postgres://${pgUser}:airalert@postgres:5432/${pgDb}`,
+        dev: `postgres://${pgUser}:${pgDev}@postgres:5432/${pgDb}`,
     },
-    { key: "MQTT_PASSWORD", purpose: "MQTT service-account password (ingest worker)", dev: "airalert-service-secret" },
-    { key: "REGISTRATION_PASSWORD", purpose: "Shared device registration password", dev: "airalert-device-secret" },
-    { key: "BOOTSTRAP_TOKEN", purpose: "Device /config/bootstrap fetch token", dev: "airalert-bootstrap" },
+    { key: "MQTT_PASSWORD", purpose: "MQTT service-account password (ingest worker)", dev: secretSlot("mqttServicePassword").dev },
+    { key: "REGISTRATION_PASSWORD", purpose: "Shared device registration password", dev: secretSlot("registrationPassword").dev },
+    { key: "BOOTSTRAP_TOKEN", purpose: "Device /config/bootstrap fetch token", dev: secretSlot("bootstrapToken").dev },
 ];
 
 /** The container stack, keyed by service name (== oci-containers container name). */

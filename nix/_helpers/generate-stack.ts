@@ -17,14 +17,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { FUSIONAUTH_KICKSTART } from "../../cloud/modules/images.ts";
-import { type PodmanService, podmanStack, SECRET_SLOTS } from "../../cloud/modules/podman.ts";
+import { type PodmanService, podmanStack, SECRET_ENV_SAMPLE } from "../../cloud/modules/podman.ts";
 import { buildEmqxConfig } from "../../cloud/modules/broker/deploy/emqx_config.ts";
 import { buildKickstart } from "../../cloud/modules/auth/deploy/kickstart.ts";
 
-/** Dev-only default for a secret slot (used for the sample + the dev config files). */
+/** Dev-only default for a secret env key (used for the sample + the dev config files). */
 const devSecret = (key: string): string => {
-    const slot = SECRET_SLOTS.find((s) => s.key === key);
-    if (!slot) throw new Error(`unknown secret slot: ${key}`);
+    const slot = SECRET_ENV_SAMPLE.find((s) => s.key === key);
+    if (!slot) throw new Error(`unknown secret env key: ${key}`);
     return slot.dev;
 };
 
@@ -106,7 +106,7 @@ ${services}
 
 /** The dev-only sample secrets env-file: every slot with its public dev default. */
 function renderSecretsSample(): string {
-    const body = SECRET_SLOTS
+    const body = SECRET_ENV_SAMPLE
         .map((s) => `# ${s.purpose}\n${s.key}=${s.dev}`)
         .join("\n\n");
     return `# AirAlert secrets — DEV SAMPLE (generated). DO NOT use in production.

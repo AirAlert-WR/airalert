@@ -17,9 +17,9 @@ import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 
 export interface AwsDatastoreArgs {
-    /** Database credentials + name (the instance owns these). */
+    /** Database credentials + name (the instance owns these; the password is a secret). */
     pgUser: string;
-    pgPassword: string;
+    pgPassword: pulumi.Input<string>;
     pgDb: string;
 }
 

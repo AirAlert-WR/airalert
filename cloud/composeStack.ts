@@ -2,21 +2,31 @@
  * AirAlert composition — the collection's public wiring API.
  *
  * `composeStack(instance)` builds the whole deployment from an explicit
- * {@link InstanceConfig}: it resolves each module's platform, validates the
- * declarative cross-module constraints, constructs the per-platform
- * ComponentResources and wires them. It knows the modules; it does not know any
- * concrete instance — an instance (dev here, or an external Pulumi project) is
- * what calls this with its own config.
+ * {@link InstanceConfig}: it resolves each module's platform (loudly — see
+ * {@link resolvePlatform}), validates the declarative cross-module constraints,
+ * resolves the instance's secret references (Pulumi-secret semantics, with a
+ * platform-gated fallback), and constructs the per-platform ComponentResources.
+ * It knows the modules; it does not know any concrete instance.
  *
  * `stack.ts` is the thin dev entry: it reads Pulumi config into an InstanceConfig
- * and calls this. Behaviour is identical to the previous inline program (same
- * resource names/parents → same `pulumi preview`).
+ * and calls this. Behaviour is preserving for the docker dev path (same resource
+ * names/parents); the deliberate, named behaviour changes are: secrets now carry
+ * Pulumi-secret semantics and an unset slot on an aws path is a hard error, and
+ * an explicitly requested unsupported platform is a hard error (both before any
+ * resource is constructed).
  */
 import * as docker from "@pulumi/docker";
-import type * as pulumi from "@pulumi/pulumi";
+import * as pulumi from "@pulumi/pulumi";
 import type { Platform } from "@airalert/shared/targets.ts";
 import { cfg, FUSIONAUTH_KICKSTART, IMAGES, repoRoot } from "./modules/config.ts";
-import { type ModuleDescriptor, validatePlatformConstraints } from "./modules/descriptor.ts";
+import {
+    decideSecret,
+    type ModuleDescriptor,
+    resolvePlatform,
+    type SecretKey,
+    secretSlot,
+    validatePlatformConstraints,
+} from "./modules/descriptor.ts";
 import { descriptor as datastoreDesc } from "./modules/datastore/module.ts";
 import { descriptor as brokerDesc } from "./modules/broker/module.ts";
 import { descriptor as authDesc, ENV as AUTH } from "./modules/auth/module.ts";
@@ -35,9 +45,10 @@ import { DockerFrontend } from "./modules/frontend/deploy/docker.ts";
 export type ModuleName = "datastore" | "broker" | "auth" | "compute" | "frontend";
 
 /**
- * Secret **references** an instance supplies — never values (G4). Unset slots
- * fall back to the collection's dev defaults; Phase 3 wires real references
- * (sops-nix/agenix file paths, Pulumi secrets) through here.
+ * Secret **references** an instance supplies — never values (G4). Consumed via
+ * {@link decideSecret}: a provided reference is wrapped with Pulumi-secret
+ * semantics; an unset slot falls back to the collection's dev default on docker
+ * (with a warning) but is a hard error on an aws path.
  */
 export interface SecretRefs {
     pgPassword?: pulumi.Input<string>;
@@ -46,9 +57,43 @@ export interface SecretRefs {
     bootstrapToken?: pulumi.Input<string>;
 }
 
-/** Per-module parameter overrides (ports, image tags, …). Threaded into the modules in Phase 2.3. */
+// Per-module parameter overrides — exactly the surface configurable via Pulumi
+// config today (image tags, published ports). An instance value takes precedence
+// over the Pulumi config default; each is a narrow, typed interface.
+export interface DatastoreParams {
+    /** Postgres image ref. */
+    image?: string;
+}
+export interface BrokerParams {
+    /** EMQX image ref. */
+    image?: string;
+    /** Published MQTT port. */
+    mqttPort?: number;
+    /** Published EMQX dashboard port. */
+    emqxDashboardPort?: number;
+}
+export interface AuthParams {
+    /** FusionAuth image ref (docker). */
+    image?: string;
+    /** Published auth port. */
+    authPort?: number;
+}
+export interface ComputeParams {
+    /** Published api port. */
+    apiPort?: number;
+}
+export interface FrontendParams {
+    /** Published frontend port. */
+    frontendPort?: number;
+}
+
+/** Per-module parameter overrides. */
 export interface InstanceParams {
-    [module: string]: Record<string, unknown> | undefined;
+    datastore?: DatastoreParams;
+    broker?: BrokerParams;
+    auth?: AuthParams;
+    compute?: ComputeParams;
+    frontend?: FrontendParams;
 }
 
 /** Everything an instance decides: topology (platforms), params, secrets. */
@@ -71,44 +116,76 @@ export interface StackOutputs {
 const DESCRIPTORS: ModuleDescriptor[] = [datastoreDesc, brokerDesc, authDesc, computeDesc, frontendDesc];
 
 export function composeStack(instance: InstanceConfig): StackOutputs {
-    // Resolve each module's platform (the requested one, or its default if that
-    // platform has no implementation) and validate the declared cross-module
-    // constraints — before any resource is constructed.
-    const requested = (name: string): Platform => instance.platforms[name as ModuleName] ?? instance.platforms.default;
-    const resolvePlatform = (d: ModuleDescriptor): Platform => {
-        const p = requested(d.name);
-        return d.platforms.includes(p) ? p : d.default;
-    };
+    const params = instance.params ?? {};
+
+    // --- Platform resolution (loud) --- an explicit unsupported target throws;
+    // one only derived from the default degrades to the module default + warning.
+    const resolutions = DESCRIPTORS.map((d) =>
+        resolvePlatform(d, instance.platforms[d.name as ModuleName], instance.platforms.default)
+    );
+    resolutions.forEach((r) => {
+        if (r.warning) pulumi.log.warn(r.warning);
+    });
     const chosen: Record<string, Platform> = Object.fromEntries(
-        DESCRIPTORS.map((d) => [d.name, resolvePlatform(d)]),
+        DESCRIPTORS.map((d, i) => [d.name, resolutions[i].platform]),
     );
     validatePlatformConstraints(DESCRIPTORS, chosen);
+
+    // --- Secrets --- resolved before any resource: an unset slot on an aws path
+    // throws here (never a dev default in production, G4). A provided reference
+    // and every dev default carry Pulumi-secret semantics, so no value appears in
+    // the state cleartext or the preview diff.
+    const resolveSecret = (key: SecretKey): pulumi.Output<string> => {
+        const slot = secretSlot(key);
+        const provided = instance.secrets?.[key];
+        const decision = decideSecret(slot, provided !== undefined, chosen[slot.gate]);
+        if (decision.source === "provided") return pulumi.secret(provided as pulumi.Input<string>);
+        pulumi.log.warn(decision.warning);
+        return pulumi.secret(decision.dev);
+    };
+    const pgPassword = resolveSecret("pgPassword");
+    const bootstrapToken = resolveSecret("bootstrapToken");
+    // The MQTT/registration passwords are only consumed by the docker broker
+    // (aws uses IoT certs), so they are resolved only then — never gating aws.
+    const brokerSecrets = chosen.broker === "docker"
+        ? {
+            mqttServicePassword: resolveSecret("mqttServicePassword"),
+            registrationPassword: resolveSecret("registrationPassword"),
+        }
+        : undefined;
+
+    // --- Resolved params (instance override, else Pulumi config default) ---
+    const postgresImage = params.datastore?.image ?? IMAGES.postgres;
+    const emqxImage = params.broker?.image ?? IMAGES.emqx;
+    const fusionauthImage = params.auth?.image ?? IMAGES.fusionauth;
+    const apiPort = params.compute?.apiPort ?? cfg.apiPort;
+    const authPort = params.auth?.authPort ?? cfg.authPort;
+    const mqttPort = params.broker?.mqttPort ?? cfg.mqttPort;
+    const emqxDashboardPort = params.broker?.emqxDashboardPort ?? cfg.emqxDashboardPort;
+    const frontendPort = params.frontend?.frontendPort ?? cfg.frontendPort;
 
     // The shared docker network. The frontend is docker-only (its fallback), so a
     // stack always has at least one container that joins it.
     const net = new docker.Network("airalert-net", { name: "airalert" });
 
-    // The collection owns the config values; it injects each module's slice
-    // (secrets are still dev-default values here — Phase 3 replaces them with the
-    // instance's references via `instance.secrets`).
-    const pg = { pgUser: cfg.pgUser, pgPassword: cfg.pgPassword, pgDb: cfg.pgDb };
+    const pg = { pgUser: cfg.pgUser, pgPassword, pgDb: cfg.pgDb };
 
     // --- datastore ---
     const datastore = chosen.datastore === "aws"
         ? new AwsDatastore("datastore", pg)
-        : new DockerDatastore("datastore", { network: net.name, image: IMAGES.postgres, ...pg });
+        : new DockerDatastore("datastore", { network: net.name, image: postgresImage, ...pg });
 
     // --- broker --- (docker EMQX starts after Postgres; a runtime dep Pulumi can't infer)
     const broker = chosen.broker === "aws" ? new AwsBroker("broker") : new DockerBroker("broker", {
         network: net.name,
-        image: IMAGES.emqx,
+        image: emqxImage,
         ...pg,
-        mqttPort: cfg.mqttPort,
-        emqxDashboardPort: cfg.emqxDashboardPort,
+        mqttPort,
+        emqxDashboardPort,
         mqttServiceUser: cfg.mqttServiceUser,
-        mqttServicePassword: cfg.mqttServicePassword,
+        mqttServicePassword: brokerSecrets!.mqttServicePassword,
         registrationUser: cfg.registrationUser,
-        registrationPassword: cfg.registrationPassword,
+        registrationPassword: brokerSecrets!.registrationPassword,
         deviceMqttHost: cfg.deviceMqttHost,
         deviceMqttUseTls: cfg.deviceMqttUseTls,
     }, { dependsOn: [datastore] });
@@ -118,17 +195,17 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
         ? new AwsAuth("auth", {
             authEnabled: cfg.authEnabled,
             awsRegion: cfg.awsRegion,
-            bootstrapToken: cfg.bootstrapToken,
+            bootstrapToken,
         })
         : new DockerAuth("auth", {
             network: net.name,
-            image: IMAGES.fusionauth,
+            image: fusionauthImage,
             kickstart: FUSIONAUTH_KICKSTART,
             authEnabled: cfg.authEnabled,
-            authPort: cfg.authPort,
-            bootstrapToken: cfg.bootstrapToken,
+            authPort,
+            bootstrapToken,
             pgUser: cfg.pgUser,
-            pgPassword: cfg.pgPassword,
+            pgPassword,
         }, { dependsOn: [datastore] });
 
     // The composed service env every compute service receives.
@@ -148,7 +225,7 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
         return new DockerCompute("compute", {
             network: net.name,
             env: serviceEnv,
-            apiPort: cfg.apiPort,
+            apiPort,
             repoRoot,
         }, { dependsOn: [datastore, broker, auth] });
     })();
@@ -156,10 +233,10 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
     // --- frontend --- (docker-only; served after the api exists)
     const frontend = new DockerFrontend("frontend", {
         network: net.name,
-        apiPort: cfg.apiPort,
+        apiPort,
         authEnabled: cfg.authEnabled,
-        authPort: cfg.authPort,
-        frontendPort: cfg.frontendPort,
+        authPort,
+        frontendPort,
         repoRoot,
     }, { dependsOn: [compute] });
 
@@ -167,8 +244,8 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
         apiUrl: compute.apiUrl,
         frontendUrl: frontend.frontendUrl,
         oidcIssuer: auth.env[AUTH.OIDC_ISSUER],
-        mqttEndpoint: `mqtt://localhost:${cfg.mqttPort}`,
-        emqxDashboardUrl: `http://localhost:${cfg.emqxDashboardPort}`,
-        authUrl: `http://localhost:${cfg.authPort}`,
+        mqttEndpoint: `mqtt://localhost:${mqttPort}`,
+        emqxDashboardUrl: `http://localhost:${emqxDashboardPort}`,
+        authUrl: `http://localhost:${authPort}`,
     };
 }
