@@ -28,21 +28,11 @@ const SCAN_ROOTS = ["cloud/modules", "instances"];
 
 /**
  * Cross-boundary relative imports still to be inverted (source repo-path → the
- * relative specifier). Every entry is a Phase 2.3 to-do; the list must reach
- * empty. Keep it sorted for readable diffs.
+ * relative specifier). The Phase 2.3 backlog is now **empty**: every module and
+ * instance is import-clean. Any new entry here is a regression to justify, not a
+ * default — the goal is to keep this at zero.
  */
-const ALLOWLIST: ReadonlySet<string> = new Set([
-    "cloud/modules/compute/runtime/api.ts -> ../../auth/runtime/middleware.ts",
-    "cloud/modules/compute/runtime/api.ts -> ../../broker/runtime/bootstrap.ts",
-    "cloud/modules/compute/runtime/aws/api.ts -> ../../../datastore/runtime/postgres.ts",
-    "cloud/modules/compute/runtime/aws/ingest.ts -> ../../../broker/runtime/aws/retrigger.ts",
-    "cloud/modules/compute/runtime/aws/ingest.ts -> ../../../datastore/runtime/postgres.ts",
-    "cloud/modules/compute/runtime/docker/api.ts -> ../../../datastore/runtime/postgres.ts",
-    "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/config.ts",
-    "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/credentials.ts",
-    "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../broker/runtime/docker/retrigger.ts",
-    "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../datastore/runtime/postgres.ts",
-]);
+const ALLOWLIST: ReadonlySet<string> = new Set([]);
 
 /** The package a repo-relative file belongs to. */
 function packageRootOf(repoPath: string): string {

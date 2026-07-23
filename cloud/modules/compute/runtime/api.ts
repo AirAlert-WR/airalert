@@ -7,6 +7,7 @@
  */
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import type { MiddlewareHandler } from "hono";
 import {
     AppError,
     MutableSlotSettingsSchema,
@@ -25,8 +26,18 @@ import {
     updateSlot,
 } from "@airalert/core";
 import type { Datastore } from "@airalert/modules/datastore/module.ts";
-import { buildBootstrapToml } from "../../broker/runtime/bootstrap.ts";
-import { requireAuth, requireAuthOrBootstrapToken } from "../../auth/runtime/middleware.ts";
+
+/**
+ * The cross-module capabilities the api needs but does not own — the auth
+ * middleware (from the auth module) and the device bootstrap builder (from the
+ * broker module). They are **injected** by the runtime composition root, so this
+ * neutral app imports no sibling module (Grundgesetz G1).
+ */
+export interface ApiCapabilities {
+    requireAuth: MiddlewareHandler;
+    requireAuthOrBootstrapToken: MiddlewareHandler;
+    buildBootstrapToml: () => string;
+}
 
 export interface ApiOptions {
     /**
@@ -37,8 +48,8 @@ export interface ApiOptions {
     auth?: boolean;
 }
 
-/** Build the api over a given datastore. Pure wiring — no transport, no boot. */
-export function createApi(datastore: Datastore, opts: ApiOptions = {}): Hono {
+/** Build the api over a given datastore + injected capabilities. Pure wiring — no transport, no boot. */
+export function createApi(datastore: Datastore, caps: ApiCapabilities, opts: ApiOptions = {}): Hono {
     const auth = opts.auth ?? true;
     const app = new Hono();
     app.use("*", cors());
@@ -53,13 +64,13 @@ export function createApi(datastore: Datastore, opts: ApiOptions = {}): Hono {
 
     // ---- Devices (physical, self-registered) ----
     const devices = new Hono();
-    if (auth) devices.use("*", requireAuth);
+    if (auth) devices.use("*", caps.requireAuth);
     devices.get("/", async (c) => c.json(await listDevices(datastore)));
     app.route("/devices", devices);
 
     // ---- Slots (logical configuration) ----
     const slots = new Hono();
-    if (auth) slots.use("*", requireAuth);
+    if (auth) slots.use("*", caps.requireAuth);
     slots.get("/", async (c) => c.json(await listSlots(datastore)));
     slots.post("/", async (c) => {
         const settings = parseWithSchema(await c.req.json().catch(() => ({})), MutableSlotSettingsSchema);
@@ -86,7 +97,7 @@ export function createApi(datastore: Datastore, opts: ApiOptions = {}): Hono {
 
     // ---- Data ----
     const data = new Hono();
-    if (auth) data.use("*", requireAuth);
+    if (auth) data.use("*", caps.requireAuth);
     data.get("/guiding", (c) => c.json(getDataGuiding()));
     data.get("/forTime", async (c) => {
         const untilTimeStamp = c.req.query("untilTimeStamp");
@@ -104,11 +115,11 @@ export function createApi(datastore: Datastore, opts: ApiOptions = {}): Hono {
     // Device-facing: gated by the shared bootstrap token OR operator OIDC, so both
     // a controller's first-boot fetch and the frontend download hit the same route.
     const config = new Hono();
-    if (auth) config.use("*", requireAuthOrBootstrapToken);
+    if (auth) config.use("*", caps.requireAuthOrBootstrapToken);
     config.get("/bootstrap", (c) => {
         c.header("Content-Type", "application/toml");
         c.header("Content-Disposition", 'attachment; filename="config.toml"');
-        return c.body(buildBootstrapToml());
+        return c.body(caps.buildBootstrapToml());
     });
     app.route("/config", config);
 

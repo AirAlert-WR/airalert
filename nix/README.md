@@ -55,5 +55,5 @@ resolve each other by name), wires the generated containers via
 `virtualisation.oci-containers`, and optionally opens the published ports.
 
 > The `api` and `ingest` images (`airalert/api:latest`, `airalert/ingest:latest`)
-> are built from `cloud/modules/compute/runtime/docker/Dockerfile.*` — build and load
+> are built from `cloud/runtime/docker/Dockerfile.*` — build and load
 > them into Podman (or push to a registry the host can reach) before starting the stack.

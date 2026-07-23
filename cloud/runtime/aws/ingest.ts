@@ -1,8 +1,8 @@
 /**
- * ingest entrypoint (aws) — one Lambda, two triggers:
+ * ingest entrypoint (aws) — runtime composition root; one Lambda, two triggers:
  *
  *  - **IoT rules** forward `registration` / `+/sensor` / `+/status`; each event
- *    goes to the shared `dispatch`, which stores the measurement and reports
+ *    goes to compute's shared `dispatch`, which stores the measurement and reports
  *    whether a re-trigger is due. If so, the broker's SQS delay queue is asked to
  *    deliver a retrigger after the interval — no Lambda sleep.
  *  - **SQS** delivers that delayed message back here; the broker then publishes
@@ -11,9 +11,9 @@
  * The datastore is PostgreSQL (Amazon RDS) via the same adapter; the schema is
  * ensured once per cold start.
  */
-import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
-import { publishTask, scheduleRetrigger } from "../../../broker/runtime/aws/retrigger.ts";
-import { dispatch } from "../ingest.ts";
+import { dispatch } from "@airalert/modules/compute/runtime/ingest.ts";
+import { PostgresDatastore } from "@airalert/modules/datastore/runtime/postgres.ts";
+import { publishTask, scheduleRetrigger } from "@airalert/modules/broker/runtime/aws/retrigger.ts";
 
 const datastore = new PostgresDatastore();
 await datastore.init();

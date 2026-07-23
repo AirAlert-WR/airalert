@@ -1,19 +1,23 @@
 /**
- * ingest entrypoint (docker) — the MQTT transport around the shared `dispatch`.
+ * ingest entrypoint (docker) — the collection's runtime composition root for the
+ * ingest worker. It owns the MQTT transport around compute's neutral `dispatch`
+ * and composes the cross-module runtime pieces (the datastore adapter, the
+ * broker's service/registration config, credential hashing, and the docker
+ * retrigger timer). Modules stay import-clean; this root does the wiring.
+ *
  * Subscribes to announcements (`registration`), status (`+/status`) and
  * measurements (`+/sensor`), hands each message to `dispatch`, and re-triggers
- * `<id>/task` after the slot interval with a cheap in-process timer (the worker
- * is long-running, so there is nothing to pay for while it waits).
+ * `<id>/task` after the slot interval with a cheap in-process timer.
  */
 import mqtt from "mqtt";
 import { REGISTRATION_TOPIC, SENSOR_TOPIC_FILTER, TOPIC_SEGMENT_STATUS } from "@airalert/shared";
 
-import { mqttServiceConfig, registrationConfig } from "../../../broker/runtime/config.ts";
-import { generateSalt, hashPassword } from "../../../broker/runtime/credentials.ts";
-import { scheduleRetrigger } from "../../../broker/runtime/docker/retrigger.ts";
-import { PostgresDatastore } from "../../../datastore/runtime/postgres.ts";
+import { dispatch } from "@airalert/modules/compute/runtime/ingest.ts";
+import { mqttServiceConfig, registrationConfig } from "@airalert/modules/broker/runtime/config.ts";
+import { generateSalt, hashPassword } from "@airalert/modules/broker/runtime/credentials.ts";
+import { scheduleRetrigger } from "@airalert/modules/broker/runtime/docker/retrigger.ts";
+import { PostgresDatastore } from "@airalert/modules/datastore/runtime/postgres.ts";
 import type { MqttCredential } from "@airalert/modules/datastore/runtime/credential_store.ts";
-import { dispatch } from "../ingest.ts";
 
 const datastore = new PostgresDatastore();
 

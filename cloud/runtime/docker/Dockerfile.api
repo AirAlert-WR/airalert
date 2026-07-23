@@ -9,8 +9,9 @@ COPY shared ./shared
 COPY cloud/deno.json ./cloud/deno.json
 COPY cloud/core ./cloud/core
 COPY cloud/modules ./cloud/modules
+COPY cloud/runtime ./cloud/runtime
 
-RUN deno cache cloud/modules/compute/runtime/docker/api.ts
+RUN deno cache cloud/runtime/docker/api.ts
 
 EXPOSE 8000
-CMD ["run", "-A", "cloud/modules/compute/runtime/docker/api.ts"]
+CMD ["run", "-A", "cloud/runtime/docker/api.ts"]

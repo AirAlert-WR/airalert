@@ -34,7 +34,7 @@ export class DockerCompute extends pulumi.ComponentResource {
     constructor(name: string, args: DockerComputeArgs, opts?: pulumi.ComponentResourceOptions) {
         super("airalert:compute:Containers", name, {}, opts);
 
-        const runtime = "cloud/modules/compute/runtime/docker";
+        const runtime = "cloud/runtime/docker";
         const build = (svc: string, dockerfile: string) =>
             new docker.Image(`${svc}-image`, {
                 imageName: `airalert/${svc}:latest`,
