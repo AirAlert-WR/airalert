@@ -32,12 +32,6 @@ const SCAN_ROOTS = ["cloud/modules", "instances"];
  * empty. Keep it sorted for readable diffs.
  */
 const ALLOWLIST: ReadonlySet<string> = new Set([
-    "cloud/modules/auth/deploy/aws.ts -> ../../config.ts",
-    "cloud/modules/auth/deploy/docker.ts -> ../../config.ts",
-    "cloud/modules/broker/deploy/aws.ts -> ../../config.ts",
-    "cloud/modules/broker/deploy/docker.ts -> ../../config.ts",
-    "cloud/modules/compute/deploy/aws.ts -> ../../config.ts",
-    "cloud/modules/compute/deploy/docker.ts -> ../../config.ts",
     "cloud/modules/compute/runtime/api.ts -> ../../auth/runtime/middleware.ts",
     "cloud/modules/compute/runtime/api.ts -> ../../broker/runtime/bootstrap.ts",
     "cloud/modules/compute/runtime/api.ts -> ../../datastore/module.ts",
@@ -51,9 +45,6 @@ const ALLOWLIST: ReadonlySet<string> = new Set([
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../datastore/runtime/credential_store.ts",
     "cloud/modules/compute/runtime/docker/ingest.ts -> ../../../datastore/runtime/postgres.ts",
     "cloud/modules/compute/runtime/ingest.ts -> ../../datastore/module.ts",
-    "cloud/modules/datastore/deploy/aws.ts -> ../../config.ts",
-    "cloud/modules/datastore/deploy/docker.ts -> ../../config.ts",
-    "cloud/modules/frontend/deploy/docker.ts -> ../../config.ts",
 ]);
 
 /** The package a repo-relative file belongs to. */

@@ -8,12 +8,23 @@
  */
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
-import { cfg, type EnvMap, FUSIONAUTH_KICKSTART, IMAGES } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
-import { buildKickstart } from "./kickstart.ts";
+import { buildKickstart, type KickstartOptions } from "./kickstart.ts";
 
 export interface DockerAuthArgs {
     network: pulumi.Input<string>;
+    /** FusionAuth image ref (collection SSOT). */
+    image: string;
+    /** Kickstart provisioning inputs (collection SSOT). */
+    kickstart: KickstartOptions;
+    /** Auth config the instance owns. */
+    authEnabled: boolean;
+    authPort: number;
+    bootstrapToken: string;
+    /** Shared Postgres credentials (FusionAuth uses its own database on it). */
+    pgUser: string;
+    pgPassword: string;
 }
 
 export class DockerAuth extends pulumi.ComponentResource {
@@ -23,12 +34,12 @@ export class DockerAuth extends pulumi.ComponentResource {
         super("airalert:auth:FusionAuth", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: IMAGES.fusionauth,
+            name: args.image,
             keepLocally: true,
         }, { parent: this });
 
         const issuer = "http://fusionauth:9011";
-        const kickstart = buildKickstart(FUSIONAUTH_KICKSTART);
+        const kickstart = buildKickstart(args.kickstart);
 
         new docker.Container(name, {
             name: "airalert-fusionauth",
@@ -37,10 +48,10 @@ export class DockerAuth extends pulumi.ComponentResource {
             networksAdvanced: [{ name: args.network, aliases: ["fusionauth"] }],
             envs: [
                 `DATABASE_URL=jdbc:postgresql://postgres:5432/fusionauth`,
-                `DATABASE_ROOT_USERNAME=${cfg.pgUser}`,
-                `DATABASE_ROOT_PASSWORD=${cfg.pgPassword}`,
-                `DATABASE_USERNAME=${cfg.pgUser}`,
-                `DATABASE_PASSWORD=${cfg.pgPassword}`,
+                `DATABASE_ROOT_USERNAME=${args.pgUser}`,
+                `DATABASE_ROOT_PASSWORD=${args.pgPassword}`,
+                `DATABASE_USERNAME=${args.pgUser}`,
+                `DATABASE_PASSWORD=${args.pgPassword}`,
                 `FUSIONAUTH_APP_MEMORY=512M`,
                 `FUSIONAUTH_APP_RUNTIME_MODE=development`,
                 `FUSIONAUTH_APP_URL=http://fusionauth:9011`,
@@ -51,13 +62,13 @@ export class DockerAuth extends pulumi.ComponentResource {
                 file: "/usr/local/fusionauth/kickstart/kickstart.json",
                 content: kickstart,
             }],
-            ports: [{ internal: 9011, external: cfg.authPort }],
+            ports: [{ internal: 9011, external: args.authPort }],
         }, { parent: this });
 
         this.env = {
             [ENV.OIDC_ISSUER]: issuer,
-            [ENV.AUTH_ENABLED]: String(cfg.authEnabled),
-            [ENV.BOOTSTRAP_TOKEN]: cfg.bootstrapToken,
+            [ENV.AUTH_ENABLED]: String(args.authEnabled),
+            [ENV.BOOTSTRAP_TOKEN]: args.bootstrapToken,
         };
         this.registerOutputs({ env: this.env });
     }

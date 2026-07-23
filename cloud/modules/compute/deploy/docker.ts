@@ -9,13 +9,17 @@
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
 import { resolve } from "node:path";
-import { cfg, type EnvMap, repoRoot } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 
 export interface DockerComputeArgs {
     network: pulumi.Input<string>;
     /** The fully-composed service env (datastore + broker + auth bind points). */
     env: EnvMap;
+    /** Host-published api port (the instance owns it). */
+    apiPort: number;
+    /** Absolute repo root — the Docker build context. */
+    repoRoot: string;
 }
 
 /** Convert an EnvMap into docker's `KEY=VALUE` env string list. */
@@ -36,8 +40,8 @@ export class DockerCompute extends pulumi.ComponentResource {
                 imageName: `airalert/${svc}:latest`,
                 skipPush: true,
                 build: {
-                    context: repoRoot,
-                    dockerfile: resolve(repoRoot, dockerfile),
+                    context: args.repoRoot,
+                    dockerfile: resolve(args.repoRoot, dockerfile),
                     platform: "linux/amd64",
                 },
             }, { parent: this });
@@ -54,7 +58,7 @@ export class DockerCompute extends pulumi.ComponentResource {
             restart: "unless-stopped",
             envs: toEnvList(env),
             networksAdvanced: [{ name: args.network, aliases: ["api"] }],
-            ports: [{ internal: 8000, external: cfg.apiPort }],
+            ports: [{ internal: 8000, external: args.apiPort }],
         }, { parent: this });
 
         new docker.Container("ingest", {
@@ -65,7 +69,7 @@ export class DockerCompute extends pulumi.ComponentResource {
             networksAdvanced: [{ name: args.network, aliases: ["ingest"] }],
         }, { parent: this });
 
-        this.apiUrl = `http://localhost:${cfg.apiPort}`;
+        this.apiUrl = `http://localhost:${args.apiPort}`;
         this.registerOutputs({ apiUrl: this.apiUrl });
     }
 }

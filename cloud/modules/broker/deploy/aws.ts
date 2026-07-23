@@ -12,7 +12,7 @@
  */
 import * as aws from "@pulumi/aws";
 import * as pulumi from "@pulumi/pulumi";
-import { type EnvMap } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 
 export class AwsBroker extends pulumi.ComponentResource {

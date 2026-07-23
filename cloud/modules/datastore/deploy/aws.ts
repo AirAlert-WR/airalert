@@ -13,14 +13,21 @@
  */
 import * as aws from "@pulumi/aws";
 import * as pulumi from "@pulumi/pulumi";
-import { cfg, type EnvMap } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
+
+export interface AwsDatastoreArgs {
+    /** Database credentials + name (the instance owns these). */
+    pgUser: string;
+    pgPassword: string;
+    pgDb: string;
+}
 
 export class AwsDatastore extends pulumi.ComponentResource {
     /** Env fragment injected into the services (the RDS connection URL). */
     readonly env: EnvMap;
 
-    constructor(name: string, opts?: pulumi.ComponentResourceOptions) {
+    constructor(name: string, args: AwsDatastoreArgs, opts?: pulumi.ComponentResourceOptions) {
         super("airalert:datastore:Rds", name, {}, opts);
 
         const sg = new aws.ec2.SecurityGroup(`${name}-sg`, {
@@ -34,16 +41,16 @@ export class AwsDatastore extends pulumi.ComponentResource {
             engineVersion: "16",
             instanceClass: "db.t3.micro",
             allocatedStorage: 20,
-            dbName: cfg.pgDb,
-            username: cfg.pgUser,
-            password: cfg.pgPassword,
+            dbName: args.pgDb,
+            username: args.pgUser,
+            password: args.pgPassword,
             publiclyAccessible: true,
             skipFinalSnapshot: true,
             vpcSecurityGroupIds: [sg.id],
         }, { parent: this });
 
         this.env = {
-            [ENV.DATABASE_URL]: pulumi.interpolate`postgres://${cfg.pgUser}:${cfg.pgPassword}@${db.address}:5432/${cfg.pgDb}`,
+            [ENV.DATABASE_URL]: pulumi.interpolate`postgres://${args.pgUser}:${args.pgPassword}@${db.address}:5432/${args.pgDb}`,
         };
         this.registerOutputs({ env: this.env });
     }

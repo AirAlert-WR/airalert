@@ -7,12 +7,30 @@
  */
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
-import { cfg, type EnvMap, IMAGES } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 import { buildEmqxConfig } from "./emqx_config.ts";
 
 export interface DockerBrokerArgs {
     network: pulumi.Input<string>;
+    /** EMQX image ref (collection SSOT). */
+    image: string;
+    /** Shared Postgres credentials (EMQX reads the mqtt_credentials table). */
+    pgUser: string;
+    pgPassword: string;
+    pgDb: string;
+    /** Host-published ports. */
+    mqttPort: number;
+    emqxDashboardPort: number;
+    /** MQTT service account for the ingest worker. */
+    mqttServiceUser: string;
+    mqttServicePassword: string;
+    /** Shared device registration credential. */
+    registrationUser: string;
+    registrationPassword: string;
+    /** How a controller outside docker reaches the broker. */
+    deviceMqttHost: string;
+    deviceMqttUseTls: boolean;
 }
 
 export class DockerBroker extends pulumi.ComponentResource {
@@ -22,16 +40,16 @@ export class DockerBroker extends pulumi.ComponentResource {
         super("airalert:broker:Emqx", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: IMAGES.emqx,
+            name: args.image,
             keepLocally: true,
         }, { parent: this });
 
         const emqxConf = buildEmqxConfig({
             pgHost: "postgres",
             pgPort: 5432,
-            pgDatabase: cfg.pgDb,
-            pgUser: cfg.pgUser,
-            pgPassword: cfg.pgPassword,
+            pgDatabase: args.pgDb,
+            pgUser: args.pgUser,
+            pgPassword: args.pgPassword,
         });
 
         new docker.Container(name, {
@@ -41,20 +59,20 @@ export class DockerBroker extends pulumi.ComponentResource {
             networksAdvanced: [{ name: args.network, aliases: ["emqx"] }],
             uploads: [{ file: "/opt/emqx/etc/emqx.conf", content: emqxConf }],
             ports: [
-                { internal: 1883, external: cfg.mqttPort },
-                { internal: 18083, external: cfg.emqxDashboardPort },
+                { internal: 1883, external: args.mqttPort },
+                { internal: 18083, external: args.emqxDashboardPort },
             ],
         }, { parent: this });
 
         this.env = {
             [ENV.MQTT_URL]: "mqtt://emqx:1883",
-            [ENV.MQTT_USERNAME]: cfg.mqttServiceUser,
-            [ENV.MQTT_PASSWORD]: cfg.mqttServicePassword,
-            [ENV.REGISTRATION_USERNAME]: cfg.registrationUser,
-            [ENV.REGISTRATION_PASSWORD]: cfg.registrationPassword,
-            [ENV.DEVICE_MQTT_HOST]: cfg.deviceMqttHost,
-            [ENV.DEVICE_MQTT_PORT]: String(cfg.mqttPort),
-            [ENV.DEVICE_MQTT_USE_TLS]: String(cfg.deviceMqttUseTls),
+            [ENV.MQTT_USERNAME]: args.mqttServiceUser,
+            [ENV.MQTT_PASSWORD]: args.mqttServicePassword,
+            [ENV.REGISTRATION_USERNAME]: args.registrationUser,
+            [ENV.REGISTRATION_PASSWORD]: args.registrationPassword,
+            [ENV.DEVICE_MQTT_HOST]: args.deviceMqttHost,
+            [ENV.DEVICE_MQTT_PORT]: String(args.mqttPort),
+            [ENV.DEVICE_MQTT_USE_TLS]: String(args.deviceMqttUseTls),
         };
         this.registerOutputs({ env: this.env });
     }

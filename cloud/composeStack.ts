@@ -15,7 +15,7 @@
 import * as docker from "@pulumi/docker";
 import type * as pulumi from "@pulumi/pulumi";
 import type { Platform } from "@airalert/shared/targets.ts";
-import { cfg } from "./modules/config.ts";
+import { cfg, FUSIONAUTH_KICKSTART, IMAGES, repoRoot } from "./modules/config.ts";
 import { type ModuleDescriptor, validatePlatformConstraints } from "./modules/descriptor.ts";
 import { descriptor as datastoreDesc } from "./modules/datastore/module.ts";
 import { descriptor as brokerDesc } from "./modules/broker/module.ts";
@@ -88,20 +88,48 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
     // stack always has at least one container that joins it.
     const net = new docker.Network("airalert-net", { name: "airalert" });
 
+    // The collection owns the config values; it injects each module's slice
+    // (secrets are still dev-default values here — Phase 3 replaces them with the
+    // instance's references via `instance.secrets`).
+    const pg = { pgUser: cfg.pgUser, pgPassword: cfg.pgPassword, pgDb: cfg.pgDb };
+
     // --- datastore ---
     const datastore = chosen.datastore === "aws"
-        ? new AwsDatastore("datastore")
-        : new DockerDatastore("datastore", { network: net.name });
+        ? new AwsDatastore("datastore", pg)
+        : new DockerDatastore("datastore", { network: net.name, image: IMAGES.postgres, ...pg });
 
     // --- broker --- (docker EMQX starts after Postgres; a runtime dep Pulumi can't infer)
-    const broker = chosen.broker === "aws"
-        ? new AwsBroker("broker")
-        : new DockerBroker("broker", { network: net.name }, { dependsOn: [datastore] });
+    const broker = chosen.broker === "aws" ? new AwsBroker("broker") : new DockerBroker("broker", {
+        network: net.name,
+        image: IMAGES.emqx,
+        ...pg,
+        mqttPort: cfg.mqttPort,
+        emqxDashboardPort: cfg.emqxDashboardPort,
+        mqttServiceUser: cfg.mqttServiceUser,
+        mqttServicePassword: cfg.mqttServicePassword,
+        registrationUser: cfg.registrationUser,
+        registrationPassword: cfg.registrationPassword,
+        deviceMqttHost: cfg.deviceMqttHost,
+        deviceMqttUseTls: cfg.deviceMqttUseTls,
+    }, { dependsOn: [datastore] });
 
     // --- auth --- (docker FusionAuth uses the shared Postgres)
     const auth = chosen.auth === "aws"
-        ? new AwsAuth("auth")
-        : new DockerAuth("auth", { network: net.name }, { dependsOn: [datastore] });
+        ? new AwsAuth("auth", {
+            authEnabled: cfg.authEnabled,
+            awsRegion: cfg.awsRegion,
+            bootstrapToken: cfg.bootstrapToken,
+        })
+        : new DockerAuth("auth", {
+            network: net.name,
+            image: IMAGES.fusionauth,
+            kickstart: FUSIONAUTH_KICKSTART,
+            authEnabled: cfg.authEnabled,
+            authPort: cfg.authPort,
+            bootstrapToken: cfg.bootstrapToken,
+            pgUser: cfg.pgUser,
+            pgPassword: cfg.pgPassword,
+        }, { dependsOn: [datastore] });
 
     // The composed service env every compute service receives.
     const serviceEnv = { ...datastore.env, ...broker.env, ...auth.env };
@@ -120,12 +148,19 @@ export function composeStack(instance: InstanceConfig): StackOutputs {
         return new DockerCompute("compute", {
             network: net.name,
             env: serviceEnv,
+            apiPort: cfg.apiPort,
+            repoRoot,
         }, { dependsOn: [datastore, broker, auth] });
     })();
 
     // --- frontend --- (docker-only; served after the api exists)
     const frontend = new DockerFrontend("frontend", {
         network: net.name,
+        apiPort: cfg.apiPort,
+        authEnabled: cfg.authEnabled,
+        authPort: cfg.authPort,
+        frontendPort: cfg.frontendPort,
+        repoRoot,
     }, { dependsOn: [compute] });
 
     return {

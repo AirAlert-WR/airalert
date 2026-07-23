@@ -7,15 +7,22 @@
  */
 import * as aws from "@pulumi/aws";
 import * as pulumi from "@pulumi/pulumi";
-import { cfg, type EnvMap } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
+
+export interface AwsAuthArgs {
+    /** Auth config the instance owns. */
+    authEnabled: boolean;
+    awsRegion: string;
+    bootstrapToken: string;
+}
 
 export class AwsAuth extends pulumi.ComponentResource {
     readonly env: EnvMap;
     /** Cognito user-pool ARN for the compute API Gateway authorizer. */
     readonly userPoolArn: pulumi.Output<string>;
 
-    constructor(name: string, opts?: pulumi.ComponentResourceOptions) {
+    constructor(name: string, args: AwsAuthArgs, opts?: pulumi.ComponentResourceOptions) {
         super("airalert:auth:Cognito", name, {}, opts);
 
         const userPool = new aws.cognito.UserPool("users", {
@@ -28,11 +35,11 @@ export class AwsAuth extends pulumi.ComponentResource {
             explicitAuthFlows: ["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"],
         }, { parent: this });
 
-        const issuer = pulumi.interpolate`https://cognito-idp.${cfg.awsRegion}.amazonaws.com/${userPool.id}`;
+        const issuer = pulumi.interpolate`https://cognito-idp.${args.awsRegion}.amazonaws.com/${userPool.id}`;
         this.env = {
             [ENV.OIDC_ISSUER]: issuer,
-            [ENV.AUTH_ENABLED]: String(cfg.authEnabled),
-            [ENV.BOOTSTRAP_TOKEN]: cfg.bootstrapToken,
+            [ENV.AUTH_ENABLED]: String(args.authEnabled),
+            [ENV.BOOTSTRAP_TOKEN]: args.bootstrapToken,
         };
         this.userPoolArn = userPool.arn;
         this.registerOutputs({ env: this.env, userPoolArn: this.userPoolArn });

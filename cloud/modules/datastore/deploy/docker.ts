@@ -9,12 +9,18 @@
  */
 import * as docker from "@pulumi/docker";
 import * as pulumi from "@pulumi/pulumi";
-import { cfg, type EnvMap, IMAGES } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 import { ENV } from "../module.ts";
 
 export interface DockerDatastoreArgs {
     /** The shared docker network every container joins. */
     network: pulumi.Input<string>;
+    /** Postgres image ref (collection SSOT). */
+    image: string;
+    /** Database credentials + name (the instance owns these). */
+    pgUser: string;
+    pgPassword: string;
+    pgDb: string;
 }
 
 export class DockerDatastore extends pulumi.ComponentResource {
@@ -25,7 +31,7 @@ export class DockerDatastore extends pulumi.ComponentResource {
         super("airalert:datastore:Postgres", name, {}, opts);
 
         const image = new docker.RemoteImage(`${name}-image`, {
-            name: IMAGES.postgres,
+            name: args.image,
             keepLocally: true,
         }, { parent: this });
         const volume = new docker.Volume(`${name}-data`, {}, { parent: this });
@@ -34,9 +40,9 @@ export class DockerDatastore extends pulumi.ComponentResource {
             image: image.imageId,
             restart: "unless-stopped",
             envs: [
-                `POSTGRES_USER=${cfg.pgUser}`,
-                `POSTGRES_PASSWORD=${cfg.pgPassword}`,
-                `POSTGRES_DB=${cfg.pgDb}`,
+                `POSTGRES_USER=${args.pgUser}`,
+                `POSTGRES_PASSWORD=${args.pgPassword}`,
+                `POSTGRES_DB=${args.pgDb}`,
             ],
             networksAdvanced: [{ name: args.network, aliases: ["postgres"] }],
             volumes: [{ volumeName: volume.name, containerPath: "/var/lib/postgresql/data" }],
@@ -46,7 +52,7 @@ export class DockerDatastore extends pulumi.ComponentResource {
             }],
             ports: [{ internal: 5432, external: 5432 }],
             healthcheck: {
-                tests: ["CMD-SHELL", `pg_isready -U ${cfg.pgUser}`],
+                tests: ["CMD-SHELL", `pg_isready -U ${args.pgUser}`],
                 interval: "5s",
                 timeout: "5s",
                 retries: 10,
@@ -55,7 +61,7 @@ export class DockerDatastore extends pulumi.ComponentResource {
 
         this.env = {
             [ENV.DATABASE_URL]:
-                `postgres://${cfg.pgUser}:${cfg.pgPassword}@postgres:5432/${cfg.pgDb}`,
+                `postgres://${args.pgUser}:${args.pgPassword}@postgres:5432/${args.pgDb}`,
         };
         this.registerOutputs({ env: this.env });
     }

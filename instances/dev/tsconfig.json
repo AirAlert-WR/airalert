@@ -1,5 +1,5 @@
 {
-  "//": "Dev instance (deploy side, Bun/Pulumi). It sees the collection only through the @airalert/cloud specifier — never a relative path into cloud/. In the monorepo that specifier maps to ../../cloud/mod.ts; an external instance resolves it from node_modules (git dependency).",
+  "//": "Dev instance (deploy side, Bun/Pulumi). It sees the collection only through the @airalert/cloud specifier — never a relative path into cloud/. In the monorepo that maps to ../../cloud/mod.ts; an external instance resolves it from node_modules (git dependency). @airalert/modules/* maps the collection's type-only contract imports (EnvMap, ModuleDescriptor) for the type-checker; those are `import type` and erased at runtime, so Pulumi/bun never resolves them.",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ESNext",
@@ -16,6 +16,7 @@
       "@airalert/cloud": ["../../cloud/mod.ts"],
       "@airalert/shared": ["../../shared/src/mod.ts"],
       "@airalert/shared/*": ["../../shared/src/*"],
+      "@airalert/modules/*": ["../../cloud/modules/*"],
       "zod": ["../../cloud/node_modules/zod"]
     }
   },

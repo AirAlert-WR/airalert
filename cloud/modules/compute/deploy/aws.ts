@@ -14,7 +14,7 @@
 import * as aws from "@pulumi/aws";
 import * as apigateway from "@pulumi/aws-apigateway";
 import * as pulumi from "@pulumi/pulumi";
-import { type EnvMap } from "../../config.ts";
+import type { EnvMap } from "@airalert/modules/config.ts";
 
 export interface AwsComputeArgs {
     /** The fully-composed service env (datastore + broker + auth bind points, incl. DATABASE_URL). */
