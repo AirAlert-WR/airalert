@@ -1,10 +1,10 @@
 /**
- * Tests für den Plattform-Constraint-Validator (`deno test`).
+ * Tests for the platform constraint validator (`deno test`).
  *
- * Fährt gültige und ungültige Plattformbelegungen gegen
- * {@link validatePlatformConstraints} — mit den **echten** Modul-Deskriptoren,
- * damit auch die deklarierten `requiresPlatform`-Regeln des compute-Moduls
- * mitgeprüft werden (nicht nur der Algorithmus).
+ * Runs valid and invalid platform assignments through
+ * {@link validatePlatformConstraints} — using the **real** module descriptors, so
+ * the compute module's declared `requiresPlatform` rules are exercised too (not
+ * just the algorithm).
  */
 import { assertThrows } from "jsr:@std/assert";
 import type { Platform } from "@airalert/shared/targets.ts";
@@ -17,7 +17,7 @@ import { descriptor as frontend } from "./frontend/module.ts";
 
 const ALL: ModuleDescriptor[] = [datastore, broker, auth, compute, frontend];
 
-/** Belegung mit docker als Basis, überschrieben durch `overrides`. */
+/** An assignment with docker as the baseline, overridden by `overrides`. */
 function chosen(overrides: Partial<Record<string, Platform>> = {}): Record<string, Platform> {
     return {
         datastore: "docker",
@@ -29,22 +29,22 @@ function chosen(overrides: Partial<Record<string, Platform>> = {}): Record<strin
     };
 }
 
-Deno.test("gültig: alles docker", () => {
+Deno.test("valid: all docker", () => {
     validatePlatformConstraints(ALL, chosen());
 });
 
-Deno.test("gültig: alles aws (frontend bleibt docker)", () => {
+Deno.test("valid: all aws (frontend stays docker)", () => {
     validatePlatformConstraints(
         ALL,
         chosen({ datastore: "aws", broker: "aws", auth: "aws", compute: "aws" }),
     );
 });
 
-Deno.test("gültig: compute docker, andere aws (keine Regel feuert)", () => {
+Deno.test("valid: compute docker, others aws (no rule fires)", () => {
     validatePlatformConstraints(ALL, chosen({ datastore: "aws", broker: "aws", auth: "aws" }));
 });
 
-Deno.test("ungültig: compute/aws + auth/docker", () => {
+Deno.test("invalid: compute/aws + auth/docker", () => {
     assertThrows(
         () => validatePlatformConstraints(ALL, chosen({ compute: "aws", datastore: "aws", broker: "aws" })),
         Error,
@@ -52,7 +52,7 @@ Deno.test("ungültig: compute/aws + auth/docker", () => {
     );
 });
 
-Deno.test("ungültig: compute/aws + datastore/docker", () => {
+Deno.test("invalid: compute/aws + datastore/docker", () => {
     assertThrows(
         () => validatePlatformConstraints(ALL, chosen({ compute: "aws", auth: "aws", broker: "aws" })),
         Error,
@@ -60,7 +60,7 @@ Deno.test("ungültig: compute/aws + datastore/docker", () => {
     );
 });
 
-Deno.test("ungültig: compute/aws + broker/docker", () => {
+Deno.test("invalid: compute/aws + broker/docker", () => {
     assertThrows(
         () => validatePlatformConstraints(ALL, chosen({ compute: "aws", auth: "aws", datastore: "aws" })),
         Error,
@@ -68,7 +68,7 @@ Deno.test("ungültig: compute/aws + broker/docker", () => {
     );
 });
 
-Deno.test("Reihenfolge: auth wird zuerst gemeldet, wenn mehrere fehlen", () => {
+Deno.test("order: auth is reported first when several are missing", () => {
     assertThrows(
         () => validatePlatformConstraints(ALL, chosen({ compute: "aws" })),
         Error,

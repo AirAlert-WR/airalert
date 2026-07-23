@@ -1,16 +1,16 @@
 /**
- * Modul-Deskriptor — der neutrale Kontrakt, den jedes `module.ts` exportiert,
- * plus der generische Validator für harte Cross-Modul-Plattform-Kopplungen.
+ * Module descriptor — the neutral contract every `module.ts` exports, plus the
+ * generic validator for hard cross-module platform couplings.
  *
- * Damit stehen die Kopplungsregeln **deklarativ am Modul** (`requiresPlatform`),
- * nicht mehr imperativ als `instanceof`-Prüfungen in der Komposition. Kein
- * Framework-Import — nur der Plattform-Namensraum aus `shared`.
+ * Coupling rules live **declaratively on the module** (`requiresPlatform`) rather
+ * than as imperative `instanceof` checks in the composition. No framework import —
+ * only the platform vocabulary from `shared`.
  */
 import type { Platform } from "@airalert/shared/targets.ts";
 
 /**
- * Harte Kopplung: läuft das besitzende Modul auf `when`, so muss das Modul
- * `module` auf `requires` laufen — sonst scheitert die Komposition mit `reason`.
+ * A hard coupling: when the owning module runs on `when`, module `module` must
+ * run on `requires` — otherwise composition fails with `reason`.
  */
 export interface PlatformRequirement {
     module: string;
@@ -19,21 +19,21 @@ export interface PlatformRequirement {
     reason: string;
 }
 
-/** Der Kontrakt eines Moduls gegenüber der Sammlung. */
+/** A module's contract towards the collection. */
 export interface ModuleDescriptor {
     name: string;
     platforms: Platform[];
     default: Platform;
     provides: readonly string[];
-    /** Deklarative Cross-Modul-Plattform-Regeln (siehe {@link PlatformRequirement}). */
+    /** Declarative cross-module platform rules (see {@link PlatformRequirement}). */
     requiresPlatform?: PlatformRequirement[];
 }
 
 /**
- * Prüft alle `requiresPlatform`-Regeln gegen die gewählte Plattformbelegung und
- * wirft mit dem hinterlegten `reason`, sobald eine Regel verletzt ist — **vor**
- * jeder Ressourcen-Konstruktion. Ersetzt die früheren `instanceof`-Prüfungen;
- * verletzte Kombinationen und der Wortlaut der Gründe bleiben unverändert.
+ * Check all `requiresPlatform` rules against the chosen platform assignment and
+ * throw the rule's `reason` as soon as one is violated — **before** any resource
+ * is constructed. Replaces the former `instanceof` checks; the failing
+ * combinations and the reason wording are unchanged.
  */
 export function validatePlatformConstraints(
     descriptors: readonly ModuleDescriptor[],
