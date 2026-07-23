@@ -19,7 +19,19 @@ if [ -n "$staged" ]; then
     exit 1
 fi
 
-# 2. Rust formatting (skipped when cargo is unavailable — e.g. outside the devshell).
+# 2. Package-boundary lint: no module/instance may import outward with a relative
+#    path (Grundgesetz G1). Fast, read-only; runs on deno (the devshell tool) or
+#    bun, and is skipped when neither is present.
+printf 'pre-commit: package-boundary lint\n'
+if command -v deno >/dev/null 2>&1; then
+    (cd "$root" && deno task lint:boundaries) || exit 1
+elif command -v bun >/dev/null 2>&1; then
+    (cd "$root" && bun run cloud/_helpers/check-boundaries.ts) || exit 1
+else
+    echo "  skipped (neither deno nor bun on PATH)"
+fi
+
+# 3. Rust formatting (skipped when cargo is unavailable — e.g. outside the devshell).
 command -v cargo >/dev/null 2>&1 || exit 0
 
 fmt_fail() {

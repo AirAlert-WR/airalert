@@ -15,7 +15,8 @@
     "@airalert/shared/": "./shared/src/"
   },
   "tasks": {
-    "gen:types": "deno run -A shared/_helpers/generate.ts"
+    "gen:types": "deno run -A shared/_helpers/generate.ts",
+    "lint:boundaries": "deno run --allow-read cloud/_helpers/check-boundaries.ts"
   },
   "fmt": {
     "useTabs": false,
