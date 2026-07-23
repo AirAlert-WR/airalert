@@ -16,6 +16,7 @@
   },
   "tasks": {
     "gen:types": "deno run -A shared/_helpers/generate.ts",
+    "gen:stack": "deno run -A nix/_helpers/generate-stack.ts",
     "lint:boundaries": "deno run --allow-read cloud/_helpers/check-boundaries.ts"
   },
   "fmt": {

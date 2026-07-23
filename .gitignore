@@ -17,6 +17,12 @@ Pulumi.*.yaml.bak
 .env
 .env.*
 !.env.example
+# Real secret env-files supplying the stack's secret slots (G4): never commit a
+# filled-in secretsFile. Only the generated dev *sample* is tracked.
+secrets.env
+secrets.dev.env
+*.secrets.env
+!nix/nixos/secrets.dev.env.sample
 
 # NOTE: compiled artifacts live under `_output/` (firmware, Lambda bundles) and
 # are deliberately NOT ignored here — the pre-commit hook rejects committing them,

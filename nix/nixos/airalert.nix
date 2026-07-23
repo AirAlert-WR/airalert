@@ -10,7 +10,10 @@ let
   cfg = config.services.airalert;
   network = "airalert";
 
-  stack = import ./stack.generated.nix { configDir = cfg.configDir; };
+  stack = import ./stack.generated.nix {
+    configDir = cfg.configDir;
+    secretsFile = cfg.secretsFile;
+  };
 
   # Attach every container to the shared user-defined network so they resolve
   # each other by name (postgres, emqx, fusionauth, …).
@@ -33,6 +36,22 @@ in
       type = lib.types.path;
       default = ./config;
       description = "Directory holding the generated config files (emqx.conf, kickstart.json, …).";
+    };
+
+    secretsFile = lib.mkOption {
+      type = lib.types.path;
+      # No default on purpose (Grundgesetz G4): the stack's secret slots
+      # (DATABASE_URL, MQTT_PASSWORD, REGISTRATION_PASSWORD, BOOTSTRAP_TOKEN,
+      # POSTGRES_PASSWORD, DATABASE_*_PASSWORD) must be supplied as an env-file of
+      # KEY=VALUE lines. In production point this at a sops-nix/agenix secret so no
+      # value ever enters the Nix store; for dev, copy secrets.dev.env.sample.
+      example = "config.sops.templates.\"airalert.env\".path";
+      description = ''
+        Env-file supplying the stack's secret slots (referenced as the containers'
+        environmentFiles). Never rendered into the Nix store — provide it via
+        sops-nix/agenix in production. See nix/nixos/secrets.dev.env.sample for the
+        slot list and dev defaults.
+      '';
     };
 
     openFirewall = lib.mkOption {

@@ -1,0 +1,48 @@
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# The generated artifacts (Zod → schema, config-as-code → Nix stack) and the
+# package boundaries are checked here so a stale or leaking commit fails fast.
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.x"
+
+      # Grundgesetz G1: every module/instance stays import-clean.
+      - name: Package-boundary lint
+        run: deno task lint:boundaries
+
+      # Grundgesetz: generated artifacts must match their source (no drift).
+      - name: Type schema up to date (gen:types)
+        run: |
+          deno task gen:types
+          git diff --exit-code -- shared/schema/
+
+      - name: NixOS stack up to date + secret-free (gen:stack)
+        run: |
+          deno task gen:stack
+          git diff --exit-code -- nix/nixos/stack.generated.nix nix/nixos/config/ nix/nixos/secrets.dev.env.sample
+
+      # Grundgesetz G4: no secret value may sit in a generated deploy artifact.
+      - name: No secret values in the generated Nix stack
+        run: |
+          if grep -REn 'airalert-service-secret|airalert-device-secret|airalert-bootstrap|PASSWORD = |password@' nix/nixos/stack.generated.nix; then
+            echo "::error::secret value found in generated Nix stack (G4)"; exit 1
+          fi
+
+      - name: Type-check (deno check)
+        working-directory: cloud
+        run: deno task check
+
+      - name: Tests (deno test)
+        working-directory: cloud
+        run: deno task test

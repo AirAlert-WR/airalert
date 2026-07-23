@@ -23,6 +23,19 @@ if command -v deno >/dev/null 2>&1; then
         exit 1
     fi
     echo "  ok (schema up to date)"
+
+    # NixOS Podman stack: the committed artifact must match the config-as-code
+    # descriptor (and carry no secret value — G4).
+    deno task gen:stack >/dev/null 2>&1 || {
+        echo "  gen:stack failed" >&2
+        exit 1
+    }
+    if ! git diff --quiet -- nix/nixos/stack.generated.nix nix/nixos/config/ nix/nixos/secrets.dev.env.sample; then
+        echo "  ERROR: generated Nix stack is stale — run 'deno task gen:stack' and commit:" >&2
+        git --no-pager diff --stat -- nix/nixos/stack.generated.nix nix/nixos/config/ nix/nixos/secrets.dev.env.sample >&2
+        exit 1
+    fi
+    echo "  ok (nix stack up to date)"
 else
     echo "  skipped (deno not on PATH — enter the nix devshell)"
 fi

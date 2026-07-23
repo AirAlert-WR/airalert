@@ -10,8 +10,15 @@
  * It reads plain env vars (defaults mirror `modules/config.ts`) and pulls image
  * tags + kickstart from the Pulumi-free SSOT (`modules/images.ts`), so it stays
  * free of the Pulumi runtime and can be evaluated standalone by the generator.
- * The NixOS deployment is configured via these env vars / module options, not
- * via `pulumi config`.
+ *
+ * **Secrets (Grundgesetz G4):** secret values never appear in the rendered
+ * `environment` — and thus never in the generated Nix artifact / Nix store. Each
+ * service declares only *secret slots* (`secretEnv`, key + purpose in
+ * {@link SECRET_SLOTS}); the instance supplies the values at runtime through an
+ * `environmentFiles` reference (a path the NixOS module wires from
+ * sops-nix/agenix, see `secretsFile`). The dev defaults below exist only to
+ * generate an explicitly dev-marked sample env file — they are the same public
+ * placeholders already in `config.ts`, and they never enter a deploy artifact.
  */
 import { IMAGES } from "./images.ts";
 
@@ -30,7 +37,13 @@ export interface PodmanService {
     image: string;
     /** Host→container port publishings. */
     ports?: { host: number; container: number }[];
+    /** Non-secret env only — safe to render into the Nix store (G4). */
     environment?: Record<string, string>;
+    /**
+     * Secret env **slots** this service consumes (names only). Their values are
+     * delivered at runtime via `environmentFiles`, never rendered here.
+     */
+    secretEnv?: string[];
     /** Named volumes or host binds ("name-or-path:/container/path[:opts]"). */
     volumes?: string[];
     /** Generated config files mounted read-only (from the module's config dir). */
@@ -40,30 +53,57 @@ export interface PodmanService {
     cmd?: string[];
 }
 
-// --- Values (env-or-default; defaults mirror modules/config.ts) ---
+// --- Non-secret values (env-or-default; defaults mirror modules/config.ts) ---
 const pgUser = str("PG_USER", "airalert");
-const pgPassword = str("PG_PASSWORD", "airalert");
 const pgDb = str("PG_DB", "airalert");
-const dbUrl = `postgres://${pgUser}:${pgPassword}@postgres:5432/${pgDb}`;
-
-const brokerEnv: Record<string, string> = {
-    MQTT_URL: "mqtt://emqx:1883",
-    MQTT_USERNAME: str("MQTT_SERVICE_USER", "airalert-service"),
-    MQTT_PASSWORD: str("MQTT_SERVICE_PASSWORD", "airalert-service-secret"),
-    REGISTRATION_USERNAME: str("REGISTRATION_USER", "airalert-device"),
-    REGISTRATION_PASSWORD: str("REGISTRATION_PASSWORD", "airalert-device-secret"),
-};
 
 const mqttPort = num("MQTT_PORT", 1883);
 const emqxDashPort = num("EMQX_DASHBOARD_PORT", 18083);
 const authPort = num("AUTH_PORT", 9011);
 const apiPort = num("API_PORT", 8000);
 
+/** Non-secret broker bind points shared by api + ingest. */
+const brokerPublicEnv: Record<string, string> = {
+    MQTT_URL: "mqtt://emqx:1883",
+    MQTT_USERNAME: str("MQTT_SERVICE_USER", "airalert-service"),
+    REGISTRATION_USERNAME: str("REGISTRATION_USER", "airalert-device"),
+};
+
+/** Secret slots api + ingest consume (Postgres URL, broker passwords). */
+const brokerSecretEnv = ["DATABASE_URL", "MQTT_PASSWORD", "REGISTRATION_PASSWORD"];
+
+/**
+ * The secret slot catalogue: every secret env key the stack consumes, its
+ * purpose, and the **dev-only** default used to render the sample env file. No
+ * value here ever reaches the generated stack — only the sample (see the
+ * generator). Real deployments provide these through sops-nix/agenix.
+ */
+export interface SecretSlot {
+    key: string;
+    purpose: string;
+    /** Dev-only placeholder (public; same as config.ts). Never a deploy artifact. */
+    dev: string;
+}
+export const SECRET_SLOTS: readonly SecretSlot[] = [
+    { key: "POSTGRES_PASSWORD", purpose: "Postgres superuser password", dev: "airalert" },
+    { key: "DATABASE_ROOT_PASSWORD", purpose: "FusionAuth DB root password (== Postgres)", dev: "airalert" },
+    { key: "DATABASE_PASSWORD", purpose: "FusionAuth DB user password (== Postgres)", dev: "airalert" },
+    {
+        key: "DATABASE_URL",
+        purpose: "Postgres connection URL for api + ingest (embeds the password)",
+        dev: `postgres://${pgUser}:airalert@postgres:5432/${pgDb}`,
+    },
+    { key: "MQTT_PASSWORD", purpose: "MQTT service-account password (ingest worker)", dev: "airalert-service-secret" },
+    { key: "REGISTRATION_PASSWORD", purpose: "Shared device registration password", dev: "airalert-device-secret" },
+    { key: "BOOTSTRAP_TOKEN", purpose: "Device /config/bootstrap fetch token", dev: "airalert-bootstrap" },
+];
+
 /** The container stack, keyed by service name (== oci-containers container name). */
 export const podmanStack: Record<string, PodmanService> = {
     postgres: {
         image: IMAGES.postgres,
-        environment: { POSTGRES_USER: pgUser, POSTGRES_PASSWORD: pgPassword, POSTGRES_DB: pgDb },
+        environment: { POSTGRES_USER: pgUser, POSTGRES_DB: pgDb },
+        secretEnv: ["POSTGRES_PASSWORD"],
         volumes: ["airalert-pgdata:/var/lib/postgresql/data"],
         configFiles: [{ file: "00-fusionauth-db.sql", path: "/docker-entrypoint-initdb.d/00-fusionauth-db.sql" }],
         ports: [{ host: 5432, container: 5432 }],
@@ -82,15 +122,14 @@ export const podmanStack: Record<string, PodmanService> = {
         environment: {
             DATABASE_URL: "jdbc:postgresql://postgres:5432/fusionauth",
             DATABASE_ROOT_USERNAME: pgUser,
-            DATABASE_ROOT_PASSWORD: pgPassword,
             DATABASE_USERNAME: pgUser,
-            DATABASE_PASSWORD: pgPassword,
             FUSIONAUTH_APP_MEMORY: "512M",
             FUSIONAUTH_APP_RUNTIME_MODE: "development",
             FUSIONAUTH_APP_URL: "http://fusionauth:9011",
             SEARCH_TYPE: "database",
             FUSIONAUTH_APP_KICKSTART_FILE: "/usr/local/fusionauth/kickstart/kickstart.json",
         },
+        secretEnv: ["DATABASE_ROOT_PASSWORD", "DATABASE_PASSWORD"],
         configFiles: [{ file: "kickstart.json", path: "/usr/local/fusionauth/kickstart/kickstart.json" }],
         ports: [{ host: authPort, container: 9011 }],
         dependsOn: ["postgres"],
@@ -98,22 +137,22 @@ export const podmanStack: Record<string, PodmanService> = {
     api: {
         image: IMAGES.api,
         environment: {
-            DATABASE_URL: dbUrl,
-            ...brokerEnv,
+            ...brokerPublicEnv,
             OIDC_ISSUER: "http://fusionauth:9011",
             AUTH_ENABLED: String(bool("AUTH_ENABLED", true)),
-            BOOTSTRAP_TOKEN: str("BOOTSTRAP_TOKEN", "airalert-bootstrap"),
             DEVICE_MQTT_HOST: str("DEVICE_MQTT_HOST", "localhost"),
             DEVICE_MQTT_PORT: String(mqttPort),
             DEVICE_MQTT_USE_TLS: String(bool("DEVICE_MQTT_USE_TLS", false)),
             PORT: "8000",
         },
+        secretEnv: [...brokerSecretEnv, "BOOTSTRAP_TOKEN"],
         ports: [{ host: apiPort, container: 8000 }],
         dependsOn: ["postgres", "emqx", "fusionauth"],
     },
     ingest: {
         image: IMAGES.ingest,
-        environment: { DATABASE_URL: dbUrl, ...brokerEnv },
+        environment: { ...brokerPublicEnv },
+        secretEnv: brokerSecretEnv,
         dependsOn: ["postgres", "emqx"],
     },
 };
